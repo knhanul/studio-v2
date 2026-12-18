@@ -25,6 +25,59 @@ export function encoder(root) {
   );
   return existsSync(local) ? local : "ffmpeg";
 }
+// Everything render() asks of FFmpeg beyond the always-present basics.
+const needs = {
+  encoders: ["libx264", "aac"],
+  filters: [
+    "ass",
+    "xfade",
+    "zoompan",
+    "gblur",
+    "overlay",
+    "amix",
+    "alimiter",
+    "sendcmd",
+    "tpad",
+    "rotate",
+    "eq",
+  ],
+};
+function query(bin, flag) {
+  return new Promise((ok) => {
+    let out = "";
+    const proc = spawn(bin, ["-hide_banner", flag], {
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const timer = setTimeout(() => proc.kill("SIGKILL"), 15000);
+    proc.stdout.on("data", (d) => (out += d));
+    proc.on("error", () => ok(null));
+    proc.on("close", (code) => {
+      clearTimeout(timer);
+      ok(code === 0 ? out : null);
+    });
+  });
+}
+// Checks before a long export whether this FFmpeg can finish one.
+export async function inspect(bin) {
+  const version = await query(bin, "-version");
+  if (version === null) return { ok: false, version: "", missing: ["ffmpeg"] };
+  const [encoders, filters] = await Promise.all([
+    query(bin, "-encoders"),
+    query(bin, "-filters"),
+  ]);
+  const has = (text, name) =>
+    !!text && new RegExp("^\\s*\\S+\\s+" + name + "\\s", "m").test(text);
+  const missing = [
+    ...needs.encoders.filter((x) => !has(encoders, x)),
+    ...needs.filters.filter((x) => !has(filters, x)),
+  ];
+  return {
+    ok: !missing.length,
+    version: (version.match(/version\s+(\S+)/) ?? [])[1] ?? "",
+    missing,
+  };
+}
 function stamp(seconds) {
   const n = Math.max(0, Math.round(seconds * 100)),
     two = (v) => String(Math.floor(v) % 60).padStart(2, "0");
@@ -561,8 +614,7 @@ export async function render(
         signal,
         () => {},
       ));
-    if (muxed !== frames)
-      throw Error("완성 영상의 프레임 수가 맞지 않습니다.");
+    if (muxed !== frames) throw Error("완성 영상의 프레임 수가 맞지 않습니다.");
     const result = join(dir, "result.mp4");
     if (!(await stat(result)).size) throw Error("출력 결과가 비어 있습니다.");
     try {

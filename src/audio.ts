@@ -23,6 +23,38 @@ export function wav(parts: Float32Array[], rate: number) {
     }
   return new Blob([v.buffer], { type: "audio/wav" });
 }
+// Live input level before recording, so a muted or wrong microphone shows up
+// before the take. Reports a peak that falls back slowly, about ten times a second.
+export async function monitor(id: string, level: (v: number) => void) {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: {
+      deviceId: id ? { exact: id } : undefined,
+      channelCount: 1,
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+    },
+  });
+  const ctx = new AudioContext();
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+  ctx.createMediaStreamSource(stream).connect(analyser);
+  void ctx.resume().catch(() => {});
+  const buf = new Float32Array(analyser.fftSize);
+  let shown = 0;
+  const timer = setInterval(() => {
+    analyser.getFloatTimeDomainData(buf);
+    let peak = 0;
+    for (const x of buf) peak = Math.max(peak, Math.abs(x));
+    shown = Math.max(peak, shown * 0.8);
+    level(shown);
+  }, 100);
+  return () => {
+    clearInterval(timer);
+    stream.getTracks().forEach((t) => t.stop());
+    void ctx.close();
+  };
+}
 export async function input(
   id: string,
   level: (v: number, s: number) => void,

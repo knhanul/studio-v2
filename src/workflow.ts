@@ -14,6 +14,20 @@ export const steps = [
   "작품 분석",
 ];
 export const order = [0, 8, 1, 2, 3, 4, 5, 6, 7];
+// Steps the main path passes by: offered beside the next button instead.
+export const optional = [8, 2];
+function walk(tab: number, by: 1 | -1) {
+  let i = order.indexOf(tab) + by;
+  while (i > 0 && optional.includes(order[i])) i += by;
+  return order[i] as number | undefined;
+}
+export const forward = (tab: number) => walk(tab, 1);
+export const backward = (tab: number) => walk(tab, -1);
+// The optional step right after this one, if the main path skips it.
+export function detour(tab: number) {
+  const n = order[order.indexOf(tab) + 1];
+  return optional.includes(n) ? n : undefined;
+}
 export function inspectCues(cues: Cue[], seconds: number) {
   let edge = 0;
   const errors = new Map<number, string>();
@@ -44,6 +58,11 @@ export function flow(p: Project) {
   const first = issues.keys().next().value;
   const count = t?.cues.filter((x) => x.text.trim()).length ?? 0;
   const skipped = !!t?.omitCaptions || (!count && !issues.size);
+  // No line has any time yet: a task still to do, not an error to flag.
+  const pending =
+    !skipped &&
+    count > 0 &&
+    !!t?.cues.every((c) => c.start === null && c.end === null);
   const valid = !!t && (skipped || !issues.size);
   const confirmed = !!b?.confirmed && b.signature === signature(context(p, t));
   const m = t?.media ?? freshMedia();
@@ -59,9 +78,11 @@ export function flow(p: Project) {
       ? "음성 필요"
       : skipped
         ? "자막 생략"
-        : issues.size
-          ? "시간 확인 " + issues.size + "행"
-          : count + "행",
+        : pending
+          ? "시간 지정 전 " + count + "행"
+          : issues.size
+            ? "시간 확인 " + issues.size + "행"
+            : count + "행",
     confirmed
       ? b!.scenes.length + "장면 확정"
       : b
@@ -109,17 +130,19 @@ export function flow(p: Project) {
   ];
   const tips = [
     body
-      ? "원문을 확인한 뒤 작품 분석으로 이동하세요."
-      : "원문을 입력하면 작품 분석으로 이동할 수 있습니다.",
+      ? "원문을 확인한 뒤 낭송을 녹음하세요. 작품 분석은 선택 사항입니다."
+      : "원문을 입력하면 낭송 녹음으로 이동할 수 있습니다.",
     t
       ? "기준 테이크를 선택했습니다. 편집은 건너뛸 수 있습니다."
       : "마이크로 녹음하거나 음성 파일을 가져오세요.",
     "선택 구간을 편집하거나 현재 테이크로 계속하세요.",
     skipped
       ? "자막 없이 진행합니다."
-      : first !== undefined
-        ? first + 1 + "행 · " + issues.get(first)
-        : "자막 시간 확인 완료 · " + count + "행",
+      : pending
+        ? "자동 자막 맞추기를 누르거나, 재생하며 각 행의 첫소리에 M을 누르세요."
+        : first !== undefined
+          ? first + 1 + "행 · " + issues.get(first)
+          : "자막 시간 확인 완료 · " + count + "행",
     confirmed
       ? "장면 구성이 확정되었습니다."
       : "장면을 구성한 후 전체 장면 확정을 누르세요.",
@@ -148,6 +171,7 @@ export function flow(p: Project) {
     tips,
     issues,
     first,
+    pending,
     confirmed,
     complete,
     guide,

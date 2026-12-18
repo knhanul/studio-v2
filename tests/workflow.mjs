@@ -39,3 +39,41 @@ test("blank, missing, overlapping and out-of-range captions", () => {
     [2, 3, 4, 5],
   );
 });
+test("main path skips optional analysis and voice editing", async () => {
+  const { forward, backward, detour } = await import("../src/workflow.ts");
+  assert.deepEqual(
+    [forward(0), forward(8), forward(1), forward(2), forward(3)],
+    [1, 1, 3, 3, 4],
+  );
+  assert.deepEqual(
+    [backward(1), backward(3), backward(2), backward(8), backward(4)],
+    [0, 1, 1, 0, 3],
+  );
+  assert.deepEqual(
+    [detour(0), detour(1), detour(3), detour(7)],
+    [8, 2, undefined, undefined],
+  );
+});
+test("untimed captions are a task, not an error", () => {
+  const p = fresh();
+  p.body = "길\n들";
+  p.takes = [
+    {
+      seconds: 2,
+      cues: [
+        { text: "길", start: null, end: null },
+        { text: "들", start: null, end: null },
+      ],
+    },
+  ];
+  let f = flow(p);
+  assert.ok(f.pending);
+  assert.equal(f.advance[3], false);
+  assert.match(f.notes[3], /시간 지정 전 2행/);
+  p.takes[0].cues[0] = { text: "길", start: 0, end: 1 };
+  f = flow(p);
+  assert.equal(f.pending, false);
+  assert.equal(f.first, 1);
+  p.takes[0].omitCaptions = true;
+  assert.equal(flow(p).pending, false);
+});

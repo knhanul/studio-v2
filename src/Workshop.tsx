@@ -11,6 +11,7 @@ import {
 import { clock, fresh, validate } from "./model.ts";
 import { steps } from "./workflow.ts";
 import "./workshop.css";
+import { ReadinessBadge, useReadiness } from "./Readiness";
 const date = (ms: number) =>
   new Date(ms).toLocaleString("ko-KR", {
     year: "numeric",
@@ -28,6 +29,7 @@ export function Workshop({ start }: { start: (s: Session) => void }) {
     [query, search] = useState(""),
     [busy, wait] = useState(false),
     [error, alert] = useState("");
+  const readiness = useReadiness();
   const reload = async () => set(await catalog());
   useEffect(() => {
     migrate()
@@ -50,7 +52,7 @@ export function Workshop({ start }: { start: (s: Session) => void }) {
             (filter === "ready"
               ? c.stages[5]
               : filter === "check"
-                ? c.issue || c.review > 0
+                ? c.issue || c.review > 0 || !!c.pending
                 : !c.stages[5]))) &&
       [title(c), c.title, c.author]
         .join(" ")
@@ -305,8 +307,11 @@ export function Workshop({ start }: { start: (s: Session) => void }) {
           )}
         </div>
         <div className="workFoot">
-          이 기기의 앱 또는 브라우저에 저장됩니다. 다른 기기로 옮길 때는 작품
-          백업을 사용하세요.
+          <span>
+            이 기기의 앱 또는 브라우저에 저장됩니다. 다른 기기로 옮길 때는 작품
+            백업을 사용하세요.
+          </span>
+          <ReadinessBadge readiness={readiness} />
         </div>
       </div>
     </>

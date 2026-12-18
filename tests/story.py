@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pl:
    return json.loads(Path(tmp+'/'+name).read_text())
   body='겨울 길에\n달이 떴다.\n\n바다로 간다.'
   p.locator('.title').fill('달빛');p.locator('.body').fill(body)
-  click('다음 · 작품 분석 →');click('작품 분석·낭송 가이드');click('적용 후 낭송 녹음으로')
+  click('작품 분석 · 선택');click('작품 분석·낭송 가이드');click('적용 후 낭송 녹음으로')
   p.locator('input[accept="audio/*"]').set_input_files(f)
   click('자막 맞추기 →')
   for e,v in zip(p.locator('.scroll input[type=number]').all(),[0,4,6,10,12,16]):e.fill(str(v))

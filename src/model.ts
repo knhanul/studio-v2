@@ -141,3 +141,39 @@ export function validate(p: Project) {
   for (const t of p.takes) if (t.mix !== undefined) validateMix(t.mix);
   return p;
 }
+// Drop one take. Takes edited from it now point at its own source, and the
+// selected take stays the same one (or the take before it, if it was dropped).
+export function removeTake(p: Project, k: number): Project {
+  const gone = p.takes[k];
+  const takes = p.takes
+    .filter((_, i) => i !== k)
+    .map((t) => {
+      if (t.parent === undefined) return t;
+      const { parent: from, ...rest } = t;
+      let parent = from === k ? gone.parent : from;
+      if (parent !== undefined && parent > k) parent--;
+      return parent === undefined ? rest : { ...rest, parent };
+    });
+  const active =
+    p.active === k
+      ? Math.max(0, k - 1)
+      : p.active > k
+        ? p.active - 1
+        : p.active;
+  return {
+    ...p,
+    takes,
+    active: takes.length ? Math.min(active, takes.length - 1) : 0,
+  };
+}
+// A file name for saving a take, with an extension even after renaming.
+export function audioName(t: Take) {
+  if (/\.[a-z0-9]{2,4}$/i.test(t.name)) return t.name;
+  const type = (t.data.match(/^data:audio\/([a-z0-9.+-]+)/i) ?? [])[1] ?? "";
+  const ext =
+    { mpeg: "mp3", "x-wav": "wav", wave: "wav", mp4: "m4a", "x-m4a": "m4a" }[
+      type.toLowerCase()
+    ] ??
+    (type.toLowerCase() || "wav");
+  return t.name + "." + ext;
+}

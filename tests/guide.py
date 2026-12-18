@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pl:
   p.get_by_role('button',name='＋ 새 작품',exact=True).click()
   click=lambda label:p.get_by_text(label,exact=True).first.click()
   body='작은 눈이\n동네에 내린다.\n\n조용히 쌓인다.'
-  p.locator('.body').fill(body);click('다음 · 작품 분석 →');click('작품 분석·낭송 가이드')
+  p.locator('.body').fill(body);click('작품 분석 · 선택');click('작품 분석·낭송 가이드')
   assert p.get_by_label('1행 끝 호흡').input_value()=='join'
   if mock:
    p.locator('dialog[open] select').first.select_option('grok');click('Grok 분석 요청')
@@ -52,8 +52,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pl:
   assert data['body']==body and data['guide']['rows'][0]['note']=='천천히'
   assert [c['text'] for c in data['takes'][0]['cues']]==[s for s in body.splitlines() if s]
   click('＋ 새 작품');p.locator('input[accept=".json"]').set_input_files(tmp+'/p.json')
-  p.locator('.advance').click();p.get_by_text('가이드 검토·수정').wait_for();p.locator('.workflowBar button').first.click();p.locator('.body').fill('바뀐 원문')
-  click('다음 · 작품 분석 →');click('다음 · 낭송 녹음 →');assert p.locator('article').inner_text()=='바뀐 원문'
+  p.locator('.detour').click();p.get_by_text('가이드 검토·수정').wait_for();p.locator('.workflowBar button').first.click();p.locator('.body').fill('바뀐 원문')
+  click('다음 · 낭송 녹음 →');assert p.locator('article').inner_text()=='바뀐 원문'
   print('GUIDE PASS', 'mock' if mock else 'manual')
   p.close()
  b.close()

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { type Project, clock } from "./model";
 import { selected } from "./media";
 import { compact, plan, type Options, type Request } from "./exportPlan";
+import { ReadinessBadge, useReadiness, type EncoderCheck } from "./Readiness";
 declare global {
   interface Window {
     nuniExport?: {
@@ -12,6 +13,7 @@ declare global {
         progress: (n: number, label: string) => void,
       ) => Promise<string>;
       cancel: () => void;
+      check?: (again?: boolean) => Promise<EncoderCheck>;
     };
   }
 }
@@ -47,6 +49,8 @@ export function ExportPanel({
         (t.mix?.volume ?? 15) > 0
       ),
   });
+  const readiness = useReadiness();
+  const blocked = readiness.state.kind === "done" && !readiness.state.ok;
   const [busy, work] = useState(false),
     [percent, progress] = useState(0),
     [message, say] = useState("");
@@ -81,7 +85,7 @@ export function ExportPanel({
     }
   }
   async function run() {
-    if (!bridge || busy || !info) return;
+    if (!bridge || busy || !info || blocked) return;
     work(true);
     lock(true);
     progress(0);
@@ -229,6 +233,7 @@ export function ExportPanel({
                   검토 표시가 있는 자막이 있습니다. 출력 전 확인하세요.
                 </p>
               )}
+              <ReadinessBadge readiness={readiness} />
               <progress max="100" value={percent} />
               <div role="status">
                 {percent}%　{message || "출력 준비 완료"}
@@ -246,7 +251,13 @@ export function ExportPanel({
                 ) : (
                   <>
                     {bridge && (
-                      <button className="primary" onClick={run}>
+                      <button
+                        className="primary"
+                        disabled={
+                          blocked || readiness.state.kind === "checking"
+                        }
+                        onClick={run}
+                      >
                         MP4 저장
                       </button>
                     )}

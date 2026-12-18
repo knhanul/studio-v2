@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pl:
   dl.value.save_as(tmp+'/'+path)
  p.locator('.title').fill('겨울 산책')
  p.locator('.body').fill('작은 눈이 내려\n\n아침이 환해진다')
- click('다음 · 작품 분석 →');click('다음 · 낭송 녹음 →');click('● 녹음 시작')
+ click('다음 · 낭송 녹음 →');click('● 녹음 시작')
  p.get_by_text('■ 녹음 완료').wait_for()
  p.wait_for_timeout(3450);click('■ 녹음 완료')
  save('음성 저장 ↓','record.wav')

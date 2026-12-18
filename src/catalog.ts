@@ -15,18 +15,20 @@ export function summary(p: Project, exported = false) {
     exported,
   ];
   const review = t?.cues.filter((c) => c.review).length ?? 0;
-  const problem = f.issues.size && !t?.omitCaptions;
+  const problem = f.issues.size && !t?.omitCaptions && !f.pending;
   const next = problem
     ? 3
     : !stages[0]
       ? 0
       : !t
         ? 1
-        : !f.confirmed
-          ? 4
-          : !f.complete
-            ? 5
-            : 7;
+        : f.pending
+          ? 3
+          : !f.confirmed
+            ? 4
+            : !f.complete
+              ? 5
+              : 7;
   const note = problem
     ? (f.first ?? 0) + 1 + "행 · " + f.issues.get(f.first!)
     : exported
@@ -37,9 +39,11 @@ export function summary(p: Project, exported = false) {
           ? "장면 구성 확인"
           : next === 5
             ? f.notes[5] + " · 미디어 확인"
-            : next === 0
-              ? "원문을 입력하세요"
-              : "낭송을 녹음하거나 가져오세요";
+            : next === 3
+              ? "자막 시간을 지정하세요"
+              : next === 0
+                ? "원문을 입력하세요"
+                : "낭송을 녹음하거나 가져오세요";
   return {
     title: p.title.trim() || "제목 없는 작품",
     author: p.author,
@@ -49,6 +53,7 @@ export function summary(p: Project, exported = false) {
     scenes: t?.board?.scenes.length ?? 0,
     review: t?.omitCaptions ? 0 : review,
     issue: !!problem,
+    pending: f.pending,
     note,
     next,
     stages,

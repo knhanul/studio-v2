@@ -1,4 +1,4 @@
-import { flow, order, steps } from "./workflow";
+import { flow, order, steps, forward, backward, detour } from "./workflow";
 import { Ribbon, Tools } from "./Ribbon";
 
 import { ExportPanel } from "./ExportPanel";
@@ -17,11 +17,13 @@ import {
   lines,
   subtitles,
   validate,
+  removeTake,
+  audioName,
   type Project,
   type Take,
   type Cue,
 } from "./model.ts";
-import { input, analyze } from "./audio";
+import { input, analyze, monitor } from "./audio";
 import "./style.css";
 import "./desktop.css";
 import "./tracks.css";
@@ -64,11 +66,18 @@ function Studio({
   const [editing, setEditing] = state(false);
   const [draft, setDraft] = state(false);
   const [switching, block] = state(false);
-  const frozen = busy || recording || editing || switching;
+  const [count, countdown] = state(0),
+    [lead, setLead] = state(
+      () => localStorage.getItem("nuni-countdown") !== "0",
+    ),
+    [probe, listen] = state(-1),
+    [naming, rename] = state<number>();
+  const frozen = busy || recording || editing || switching || count > 0;
   const progress = React.useMemo(() => flow(p), [p]);
   const pos = order.indexOf(tab),
-    next = order[pos + 1],
-    prev = tab === 1 && !progress.access[8] ? 0 : order[pos - 1];
+    next = forward(tab)!,
+    prev = backward(tab)!,
+    side = detour(tab);
   const [rail, fold] = state(
     () =>
       (localStorage.getItem("nuni-rail") ??
@@ -249,8 +258,39 @@ function Studio({
       lock(false);
     }
   }
-  async function record() {
+  function record() {
     reset();
+    if (lead) countdown(3);
+    else void start();
+  }
+  useEffect(() => {
+    if (!count) return;
+    const t = window.setTimeout(() => {
+      countdown(count - 1);
+      if (count === 1) void start();
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [count]);
+  // Show the input level while waiting to record.
+  useEffect(() => {
+    if (tab !== 1 || recording || busy || switching) return;
+    let stop: (() => void) | undefined,
+      live = true;
+    listen(-1);
+    monitor(id, (v) => live && listen(v))
+      .then((s) => {
+        if (live) {
+          stop = s;
+          refresh();
+        } else s();
+      })
+      .catch(() => live && listen(-2));
+    return () => {
+      live = false;
+      stop?.();
+    };
+  }, [tab, recording, busy, switching, id]);
+  async function start() {
     lock(true);
     meter(0);
     try {
@@ -662,7 +702,9 @@ function Studio({
                               className={
                                 "cue " +
                                 (cursor === i ? "selected" : "") +
-                                (progress.issues.has(i) ? " invalidCue" : "")
+                                (progress.issues.has(i) && !progress.pending
+                                  ? " invalidCue"
+                                  : "")
                               }
                             >
                               <button
@@ -803,26 +845,89 @@ function Studio({
                               ),
                           )}
                         </select>
-                        <div className="counter">
-                          {recording ? clock(time) : "00:00.000"}
+                        <small className="counterLabel">
+                          {recording
+                            ? "녹음 중"
+                            : count
+                              ? "곧 녹음을 시작합니다"
+                              : take
+                                ? "현재 테이크 길이"
+                                : "녹음 길이"}
+                        </small>
+                        <div
+                          className={"counter" + (count ? " countdown" : "")}
+                          aria-live="polite"
+                        >
+                          {recording
+                            ? clock(time)
+                            : count
+                              ? count
+                              : clock(take?.seconds ?? 0)}
                         </div>
                         <div className="level">
                           <div
                             style={{
                               width:
-                                (recording ? Math.sqrt(power) * 100 : 0) + "%",
+                                Math.sqrt(
+                                  recording ? power : Math.max(0, probe),
+                                ) *
+                                  100 +
+                                "%",
                             }}
                           />
                         </div>
+                        {!recording && (
+                          <small
+                            className={
+                              "inputHint" +
+                              (probe > 0.97 || probe === -2 ? " warn" : "")
+                            }
+                          >
+                            {probe === -2
+                              ? "마이크 권한을 허용하면 입력 레벨이 표시됩니다."
+                              : probe < 0
+                                ? "마이크 확인 중…"
+                                : probe > 0.97
+                                  ? "입력이 너무 큽니다 · 마이크와 거리를 두거나 입력 음량을 낮추세요."
+                                  : probe < 0.03
+                                    ? "소리를 내 보세요 · 막대가 움직이면 정상입니다."
+                                    : "입력 양호"}
+                          </small>
+                        )}
                         <Ribbon label="녹음" disabled={false}>
                           <button
                             className="record"
                             disabled={busy}
-                            onClick={recording ? finish : record}
+                            onClick={
+                              recording
+                                ? finish
+                                : count
+                                  ? () => countdown(0)
+                                  : record
+                            }
                           >
-                            {recording ? "■ 녹음 완료" : "● 녹음 시작"}
+                            {recording
+                              ? "■ 녹음 완료"
+                              : count
+                                ? "취소 · " + count
+                                : "● 녹음 시작"}
                           </button>
                         </Ribbon>
+                        <label className="omit">
+                          <input
+                            type="checkbox"
+                            checked={lead}
+                            disabled={recording || count > 0}
+                            onChange={(e) => {
+                              setLead(e.target.checked);
+                              localStorage.setItem(
+                                "nuni-countdown",
+                                e.target.checked ? "1" : "0",
+                              );
+                            }}
+                          />
+                          시작 전 3초 카운트다운
+                        </label>
                         <p>
                           쉼이 길어져도 계속 녹음합니다. 완료를 누르면 새
                           테이크로 저장됩니다.
@@ -961,19 +1066,95 @@ function Studio({
                         </div>
                         <div className="takes">
                           {p.takes.map((t, i) => (
-                            <button
+                            <div
                               key={i}
-                              className={take === t ? "active" : ""}
-                              disabled={frozen}
-                              onClick={() => {
-                                reset();
-                                update({ active: i });
-                              }}
+                              className={
+                                "takeRow" + (take === t ? " active" : "")
+                              }
                             >
-                              <span>{t.name}</span> {clock(t.seconds)}
-                            </button>
+                              {naming === i ? (
+                                <input
+                                  autoFocus
+                                  aria-label="테이크 이름"
+                                  defaultValue={t.name}
+                                  maxLength={80}
+                                  onFocus={(e) => e.currentTarget.select()}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter")
+                                      e.currentTarget.blur();
+                                    if (e.key === "Escape") rename(undefined);
+                                  }}
+                                  onBlur={(e) => {
+                                    const name = e.currentTarget.value.trim();
+                                    rename(undefined);
+                                    if (name && name !== t.name)
+                                      update({
+                                        takes: p.takes.map((x, j) =>
+                                          j === i ? { ...x, name } : x,
+                                        ),
+                                      });
+                                  }}
+                                />
+                              ) : (
+                                <button
+                                  className={take === t ? "active" : ""}
+                                  title={
+                                    take === t
+                                      ? "기준 테이크 · 자막, 장면, 출력에 사용"
+                                      : "기준 테이크로 선택"
+                                  }
+                                  aria-pressed={take === t}
+                                  disabled={frozen}
+                                  onClick={() => {
+                                    reset();
+                                    update({ active: i });
+                                  }}
+                                >
+                                  <span>
+                                    {take === t ? "★ " : ""}
+                                    {t.name}
+                                  </span>{" "}
+                                  {clock(t.seconds)}
+                                </button>
+                              )}
+                              <button
+                                className="takeTool"
+                                aria-label={t.name + " 이름 바꾸기"}
+                                title="이름 바꾸기"
+                                disabled={frozen || naming !== undefined}
+                                onClick={() => rename(i)}
+                              >
+                                ✎
+                              </button>
+                              <button
+                                className="takeTool"
+                                aria-label={t.name + " 삭제"}
+                                title="테이크 삭제"
+                                disabled={frozen || naming !== undefined}
+                                onClick={() => {
+                                  if (
+                                    !confirm(
+                                      "‘" +
+                                        t.name +
+                                        "’ 테이크를 삭제할까요?\n이 테이크의 음성과 자막, 장면, 미디어 설정이 함께 삭제되며 되돌릴 수 없습니다. 필요하면 먼저 ‘버전 저장’을 하세요.",
+                                    )
+                                  )
+                                    return;
+                                  reset();
+                                  const rest = removeTake(p, i);
+                                  update(rest);
+                                }}
+                              >
+                                ×
+                              </button>
+                            </div>
                           ))}
                         </div>
+                        {p.takes.length > 1 && (
+                          <small>
+                            ★ 기준 테이크가 자막, 장면, 영상 출력에 쓰입니다.
+                          </small>
+                        )}
                         {!take && (
                           <p>기존 WAV, MP3 파일로도 시작할 수 있어요.</p>
                         )}
@@ -1032,13 +1213,11 @@ function Studio({
                     음성 편집 →
                   </button>
                 )}
-                <button onClick={() => download(take.name, take.data)}>
+                <button onClick={() => download(audioName(take), take.data)}>
                   음성 저장 ↓
                 </button>
-                {tab !== 3 && (
-                  <button className="dark" onClick={() => move(3)}>
-                    자막 맞추기 →
-                  </button>
+                {tab === 0 && (
+                  <button onClick={() => move(3)}>자막 맞추기 →</button>
                 )}
               </footer>
             )}
@@ -1061,11 +1240,14 @@ function Studio({
                   ? "새 테이크로 적용한 뒤 이동하세요."
                   : progress.tips[tab]}
           </span>
-          {tab === 3 && !take.omitCaptions && progress.first !== undefined && (
-            <button className="issue" onClick={jump}>
-              오류 행으로
-            </button>
-          )}
+          {tab === 3 &&
+            !take.omitCaptions &&
+            !progress.pending &&
+            progress.first !== undefined && (
+              <button className="issue" onClick={jump}>
+                오류 행으로
+              </button>
+            )}
           {tab === 5 && !progress.complete && (
             <button disabled={frozen} onClick={() => move(6)}>
               미리보기
@@ -1090,17 +1272,29 @@ function Studio({
               작품 백업
             </button>
           ) : (
-            <button
-              className="primary advance"
-              title={
-                progress.advance[tab] ? "Ctrl + Enter" : progress.tips[tab]
-              }
-              disabled={frozen || !progress.advance[tab]}
-              onClick={() => move(next)}
-            >
-              {tab === 0 || tab === 8 ? "다음 · " : ""}
-              {steps[next]} →
-            </button>
+            <>
+              {side !== undefined && (
+                <button
+                  className="detour"
+                  disabled={frozen || !progress.access[side]}
+                  title={steps[side] + "은(는) 건너뛸 수 있습니다."}
+                  onClick={() => move(side)}
+                >
+                  {steps[side]} · 선택
+                </button>
+              )}
+              <button
+                className="primary advance"
+                title={
+                  progress.advance[tab] ? "Ctrl + Enter" : progress.tips[tab]
+                }
+                disabled={frozen || !progress.advance[tab]}
+                onClick={() => move(next)}
+              >
+                {tab === 0 || tab === 8 ? "다음 · " : ""}
+                {steps[next]} →
+              </button>
+            </>
           )}
         </div>
       </main>

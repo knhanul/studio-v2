@@ -184,7 +184,8 @@ ipcMain.handle("nuni:connector", async (...args) => {
   }
 });
 
-const { render, encoder } = require("./dist/render.cjs");
+const { render, encoder, inspect } = require("./dist/render.cjs");
+let encoderCheck;
 let outputJob;
 function sameWindow(e) {
   return (
@@ -227,6 +228,11 @@ ipcMain.handle("nuni:render", async (e, request) => {
     if (!e.sender.isDestroyed()) e.sender.removeListener("destroyed", abort);
     outputJob = null;
   }
+});
+ipcMain.handle("nuni:check-encoder", (e, again) => {
+  if (!sameWindow(e)) throw Error("출력 창을 확인하세요.");
+  if (again || !encoderCheck) encoderCheck = inspect(encoder(__dirname));
+  return encoderCheck;
 });
 ipcMain.on("nuni:stop-render", (e) => {
   if (sameWindow(e)) outputJob?.abort();

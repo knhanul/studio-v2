@@ -762,3 +762,56 @@ nav b {
     width: 58px;
   }
 }
+/* Recording: label, countdown and input check */
+#root .counterLabel {
+  display: block;
+  text-align: center;
+  color: #55718e;
+  font-size: 12px;
+  margin-top: 6px;
+}
+#root .counter.countdown {
+  color: #d2453f;
+  font-weight: 700;
+}
+#root .inputHint {
+  display: block;
+  font-size: 12px;
+  color: #47617e;
+  margin: -8px 0 12px;
+}
+#root .inputHint.warn {
+  color: #a85415;
+}
+/* Takes: select, rename, delete */
+#root .takeRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+#root .takeRow > button,
+#root .takeRow > input {
+  margin-top: 0;
+}
+#root .takeRow > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+#root .takeRow > input {
+  font-size: 13px;
+  padding: 6px 8px;
+}
+#root .takeRow .takeTool {
+  flex: none;
+  width: 30px;
+  padding: 5px 0;
+  justify-content: center;
+}
+/* Optional step offered beside the next button */
+#root .workflowBar .detour {
+  font-weight: 500;
+  color: #405976;
+  background: white;
+  border: 1px dashed #b4c3d8;
+}

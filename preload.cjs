@@ -21,4 +21,5 @@ contextBridge.exposeInMainWorld("nuniExport", {
     }
   },
   cancel: () => ipcRenderer.send("nuni:stop-render"),
+  check: (again) => ipcRenderer.invoke("nuni:check-encoder", again),
 });
