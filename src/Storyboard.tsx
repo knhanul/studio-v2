@@ -172,6 +172,13 @@ export function Storyboard({
     move(0);
     dialog.current?.close();
   }
+  // Start from a draft cut at the reading's pauses; AI and hand edits refine it.
+  const drafted = useRef(!!b);
+  useEffect(() => {
+    if (drafted.current || loading || !total || b) return;
+    drafted.current = true;
+    create(localPlan(c, pauses), "로컬");
+  }, [loading, total, b]);
   function shift(v: number) {
     if (
       !index ||
@@ -439,7 +446,8 @@ export function Storyboard({
             />
             <button
               disabled={loading || !total}
-              className="primary"
+              className={b ? "" : "primary"}
+              title="장면 설명과 구도를 AI로 새로 구성하거나 다듬습니다."
               onClick={() => {
                 player.current?.pause();
                 renew();
@@ -486,6 +494,12 @@ export function Storyboard({
         </div>
         <div className="shotList">
           <h2>장면 {scenes.length}</h2>
+          {b?.source === "로컬" && !confirmed && (
+            <small className="draftNote">
+              낭송의 쉼에서 나눈 초안입니다. 들으며 나누고 합친 뒤 확정하세요.
+              장면 설명은 ‘AI 장면 구성’으로 보강할 수 있습니다.
+            </small>
+          )}
           {scenes.map((s, i) => (
             <button
               key={i}
@@ -508,8 +522,9 @@ export function Storyboard({
           ))}
           {!scene && (
             <p>
-              왼쪽에서 AI 또는 로컬 초안을 선택하세요. 장면 개수는 고정되지
-              않습니다.
+              {loading
+                ? "낭송의 쉼을 찾아 장면 초안을 만드는 중입니다."
+                : "왼쪽에서 AI 또는 로컬 초안을 선택하세요. 장면 개수는 고정되지 않습니다."}
             </p>
           )}
         </div>

@@ -30,6 +30,14 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pl:
  p.get_by_text('■ 녹음 완료').wait_for(timeout=5000);p.wait_for_timeout(1200);p.get_by_text('■ 녹음 완료').click()
  expect(p.locator('.counterLabel')).to_have_text('현재 테이크 길이')
  assert p.locator('.counter').inner_text()!='00:00.000'
+ # an unsaved new recording asks for a backup; closing hides it for that recording only
+ nudge=p.locator('.backupNudge');expect(nudge).to_be_visible()
+ p.get_by_label('백업 안내 닫기').click();expect(nudge).to_have_count(0)
+ # rail stages and the menu for leaving this work
+ expect(p.locator('nav .railGroup')).to_have_text(['준비','낭송','영상','출력'])
+ expect(p.get_by_role('button',name='＋ 새 작품')).to_be_hidden()
+ p.locator('.fileMenu summary').click();expect(p.get_by_role('button',name='＋ 새 작품')).to_be_visible()
+ p.locator('.counter').click();expect(p.get_by_role('button',name='＋ 새 작품')).to_be_hidden()
  # cancel a countdown, then record without one
  p.get_by_text('● 녹음 시작').click();p.get_by_text('취소 · 3').click()
  expect(p.locator('button.record')).to_have_text('● 녹음 시작');p.wait_for_timeout(3300)
@@ -38,6 +46,9 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pl:
  p.get_by_text('● 녹음 시작').click();p.get_by_text('■ 녹음 완료').wait_for(timeout=1500)
  p.wait_for_timeout(800);p.get_by_text('■ 녹음 완료').click()
  rows=p.locator('.takeRow');expect(rows).to_have_count(2)
+ expect(nudge).to_be_visible()
+ with p.expect_download():p.locator('.backupNudge button').first.click()
+ expect(nudge).to_have_count(0)
  expect(rows.nth(1).locator('button').first).to_contain_text('★ 녹음 2.wav')
  # rename the first take and save it with an extension
  p.get_by_label('녹음 1.wav 이름 바꾸기').click()
@@ -59,6 +70,13 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pl:
  expect(p.locator('.workflowBar span')).to_contain_text('M을 누르세요')
  expect(p.locator('.workflowBar .detour')).to_have_count(0)
  shot('p1-captions')
+ # one-click estimate fills the times (marked for review) and can be undone
+ p.get_by_role('button',name='소리 구간으로 자동 맞추기').click()
+ expect(p.locator('.syncSuggest')).to_have_count(0)
+ assert p.locator('#cue1 input[type=number]').first.input_value()
+ expect(p.locator('nav button').nth(4)).not_to_contain_text('시간 지정 전')
+ p.get_by_text('이전 자막 복원').click()
+ expect(p.locator('.syncSuggest')).to_be_visible()
  p.locator('#cue0 input[type=number]').first.fill('0.2')
  expect(p.locator('.invalidCue')).to_have_count(2);expect(p.locator('.issue')).to_be_visible()
  p.get_by_text('자동 저장됨').wait_for()

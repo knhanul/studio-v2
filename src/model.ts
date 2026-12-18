@@ -177,3 +177,27 @@ export function audioName(t: Take) {
     (type.toLowerCase() || "wav");
   return t.name + "." + ext;
 }
+// Line times tapped while recording: each mark is when a line's reading
+// began, and one more mark may close the last line. Taps come a little after
+// the first sound, so starts move earlier by `lead`, never before the line
+// before. Lines without a tap keep no time.
+export function stamp(
+  cues: Cue[],
+  marks: number[],
+  seconds: number,
+  lead = 0.15,
+): Cue[] {
+  const ms = (t: number) => Math.round(t * 1000) / 1000;
+  const starts: number[] = [];
+  for (const m of marks.slice(0, cues.length + 1)) {
+    const prev = starts.at(-1) ?? 0;
+    starts.push(ms(Math.min(seconds, Math.max(prev, m - lead))));
+  }
+  return cues.map((c, i) => {
+    if (i >= starts.length) return { ...c, start: null, end: null };
+    const end = i + 1 < starts.length ? starts[i + 1] : ms(seconds);
+    return end > starts[i]
+      ? { ...c, start: starts[i], end, review: false }
+      : { ...c, start: starts[i], end: null };
+  });
+}

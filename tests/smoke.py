@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pl:
  save('작품 백업 ↓','backup.json')
  p.get_by_text('자동 저장됨').wait_for();p.reload();click('이어하기 · 자막 맞추기 →')
  assert p.locator('.scroll input').nth(1).input_value()
- click('＋ 새 작품');p.locator('header input[accept=".json"]').set_input_files(tmp+'/backup.json')
+ click('다른 작품');click('＋ 새 작품');p.locator('header input[accept=".json"]').set_input_files(tmp+'/backup.json')
  p.get_by_text('테이크 1').wait_for()
  p.locator('input[accept="audio/*"]').set_input_files(f)
  p.get_by_text('테이크 2').wait_for()

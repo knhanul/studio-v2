@@ -86,7 +86,9 @@ export function flow(p: Project) {
     confirmed
       ? b!.scenes.length + "장면 확정"
       : b
-        ? "재확인 필요"
+        ? b.confirmed
+          ? "재확인 필요"
+          : "초안 · 확정 필요"
         : "장면 구성 전",
     visual.length
       ? ready + " / " + visual.length + "개 화면"

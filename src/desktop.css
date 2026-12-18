@@ -815,3 +815,188 @@ nav b {
   background: white;
   border: 1px dashed #b4c3d8;
 }
+/* Prompter while recording: the line being read, the next one, lines done */
+#root article.prompter .readLine {
+  padding: 2px 10px;
+  border-left: 4px solid transparent;
+  border-radius: 4px;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+#root article.prompter .readDone {
+  color: #9aa8bb;
+}
+#root article.prompter .readNow {
+  background: #e9f0ff;
+  border-left-color: #2b5fd9;
+  font-weight: 700;
+}
+#root article.prompter .readNext {
+  border-left-color: #b4c3d8;
+  border-left-style: dashed;
+}
+#root .prompterBox {
+  border: 1px solid #c9d6e8;
+  background: #f6f9fe;
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 12px;
+}
+#root .prompterBox b {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 8px;
+  color: #1c3f7a;
+}
+#root .prompterBox div {
+  display: flex;
+  gap: 6px;
+}
+#root .prompterBox button {
+  flex: 1;
+  font-size: 13px;
+  padding: 7px 6px;
+}
+#root .prompterHint {
+  display: block;
+  font-size: 12px;
+  color: #55718e;
+  margin-bottom: 12px;
+}
+#root .syncSuggest {
+  border: 1px solid #c9d6e8;
+  background: #f6f9fe;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 10px 0 4px;
+  display: grid;
+  gap: 8px;
+}
+#root .syncSuggest b {
+  color: #1c3f7a;
+}
+#root .syncSuggest p {
+  margin: 0;
+  font-size: 13px;
+}
+#root .syncSuggest small {
+  color: #8a4b00;
+}
+/* Rail: stage headings and optional steps */
+#root nav .railGroup {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #7a8ca5;
+  padding: 6px 8px 0;
+  line-height: 14px;
+  flex: none;
+}
+#root nav .railGroup:first-child {
+  padding-top: 0;
+}
+.compact nav .railGroup {
+  font-size: 0;
+  line-height: 0;
+  border-top: 1px solid #dbe3ee;
+  margin: 3px 6px 0;
+  padding: 0;
+}
+.compact nav .railGroup:first-child {
+  display: none;
+}
+#root nav .optionalStep:not(.on) em:not(.finished) {
+  background: transparent;
+  border: 1px dashed #b4c3d8;
+}
+/* Header: actions that leave this work sit in one menu */
+#root header .fileMenu {
+  position: relative;
+  flex: none;
+}
+#root header .fileMenu summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 5px 11px;
+  border-radius: 9px;
+  background: #ffffff12;
+  border: 1px solid #ffffff38;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 14px;
+}
+#root header .fileMenu summary::-webkit-details-marker {
+  display: none;
+}
+#root header .fileMenu summary::after {
+  content: " ▾";
+  font-size: 11px;
+}
+#root header .fileMenu.off summary {
+  opacity: 0.45;
+  cursor: default;
+}
+#root header .fileMenu > div {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  display: grid;
+  gap: 6px;
+  min-width: 190px;
+  padding: 8px;
+  background: white;
+  color: #1d2f48;
+  border: 1px solid #d4dfeb;
+  border-radius: 9px;
+  box-shadow: 0 8px 24px #0f274a33;
+}
+#root header .fileMenu > div :is(button, label) {
+  text-align: left;
+  padding: 7px 10px;
+  font-size: 13px;
+}
+#root header .fileMenu > div small {
+  color: #647996;
+  font-size: 11px;
+  margin: 0 2px;
+  white-space: normal;
+}
+@media (max-width: 760px) {
+  #root header .fileMenu summary {
+    font-size: 11px;
+    padding: 4px 6px;
+  }
+}
+#root .shotList .draftNote {
+  display: block;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #55718e;
+  background: #f6f9fe;
+  border: 1px solid #dbe5f2;
+  border-radius: 7px;
+  padding: 7px 9px;
+  margin: 6px 0 8px;
+}
+/* Backup reminder beside the next button */
+#root .backupNudge {
+  display: flex;
+  flex: none;
+}
+#root .workflowBar .backupNudge button {
+  min-width: 0;
+  color: #8a4b00;
+  background: #fff6ea;
+  border-color: #f0c48c;
+  font-weight: 600;
+}
+#root .workflowBar .backupNudge button:first-child {
+  border-radius: 9px 0 0 9px;
+}
+#root .workflowBar .backupNudge button:last-child {
+  border-radius: 0 9px 9px 0;
+  border-left: 0;
+  padding: 8px 10px;
+}

@@ -52,7 +52,16 @@ function Annotated({ text, row }: { text: string; row: Mark }) {
     </>
   );
 }
-export function Reader({ p, size }: { p: Project; size: number }) {
+// `at`: while recording, the line being read (−1 before the first tap).
+export function Reader({
+  p,
+  size,
+  at,
+}: {
+  p: Project;
+  size: number;
+  at?: number;
+}) {
   const [mode, show] = useState<"all" | "marks" | "flow" | "none">(() => {
     const last = localStorage.getItem("nuni-reader");
     return last === "marks" || last === "flow" || last === "none"
@@ -61,6 +70,31 @@ export function Reader({ p, size }: { p: Project; size: number }) {
   });
   const ref = useRef<HTMLElement>(null);
   const guide = current(p.guide, p) ? p.guide : undefined;
+  const live = at !== undefined;
+  // Line index in the body → position among the lines that become captions.
+  const spoken = useMemo(() => {
+    const m = new Map<number, number>();
+    p.body.split(/\r\n?|\n/).forEach((s, i) => s.trim() && m.set(i, m.size));
+    return m;
+  }, [p.body]);
+  const cue = (index: number) => {
+    const k = spoken.get(index);
+    return !live || k === undefined
+      ? ""
+      : k < at
+        ? " readDone"
+        : k === at
+          ? " readNow"
+          : k === at + 1
+            ? " readNext"
+            : "";
+  };
+  useEffect(() => {
+    if (!live) return;
+    ref.current
+      ?.querySelector(at < 0 ? ".readNext" : ".readNow")
+      ?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [at, live]);
   const lines = useMemo(
     () => new Map(splitPoem(p.body).map((l) => [l.index, l])),
     [p.body],
@@ -99,54 +133,71 @@ export function Reader({ p, size }: { p: Project; size: number }) {
           </div>
         )}
       </div>
-      <article ref={ref} style={{ fontSize: size }}>
-        {!guide
-          ? p.body || "원문 없이도 녹음할 수 있어요."
-          : p.body.split(/\r\n?|\n/).map((s, index) => {
-              const line = lines.get(index);
-              if (!line)
+      <article
+        ref={ref}
+        style={{ fontSize: size }}
+        className={live ? "prompter" : undefined}
+      >
+        {!guide && live
+          ? p.body.split(/\r\n?|\n/).map((s, index) =>
+              s.trim() ? (
+                <div className={"readLine" + cue(index)} key={index}>
+                  {s}
+                </div>
+              ) : (
+                <div key={index} className="emptyLine">
+                  {s}
+                </div>
+              ),
+            )
+          : !guide
+            ? p.body || "원문 없이도 녹음할 수 있어요."
+            : p.body.split(/\r\n?|\n/).map((s, index) => {
+                const line = lines.get(index);
+                if (!line)
+                  return (
+                    <div key={index} className="emptyLine">
+                      {s}
+                    </div>
+                  );
+                const row = guide.rows[line.id - 1],
+                  tone = guide.stanzas[line.group - 1];
+                const flow = mode === "flow";
+                const next = lines.get(index + 1);
+                const join = !!(flow && row.end === "join" && next);
+
                 return (
-                  <div key={index} className="emptyLine">
-                    {s}
+                  <div
+                    className={
+                      "readLine" +
+                      (flow ? " flowLine" : "") +
+                      (join ? " toNext" : "") +
+                      cue(index)
+                    }
+                    key={index}
+                  >
+                    {mode === "all" && line.first && tone && (
+                      <div className="stanzaNote">
+                        {line.group}연　{tone}
+                      </div>
+                    )}
+                    {mode === "all" && row.note && (
+                      <div className="lineNote">{row.note}</div>
+                    )}
+                    <div>
+                      {mode === "none" ? (
+                        s
+                      ) : (
+                        <Annotated
+                          text={s}
+                          row={join ? { ...row, end: "free" } : row}
+                        />
+                      )}
+                    </div>
+                    {join ? " " : null}
                   </div>
                 );
-              const row = guide.rows[line.id - 1],
-                tone = guide.stanzas[line.group - 1];
-              const flow = mode === "flow";
-              const next = lines.get(index + 1);
-              const join = !!(flow && row.end === "join" && next);
-
-              return (
-                <div
-                  className={
-                    "readLine" +
-                    (flow ? " flowLine" : "") +
-                    (join ? " toNext" : "")
-                  }
-                  key={index}
-                >
-                  {mode === "all" && line.first && tone && (
-                    <div className="stanzaNote">
-                      {line.group}연　{tone}
-                    </div>
-                  )}
-                  {mode === "all" && row.note && (
-                    <div className="lineNote">{row.note}</div>
-                  )}
-                  <div>
-                    {mode === "none" ? (
-                      s
-                    ) : (
-                      <Annotated
-                        text={s}
-                        row={join ? { ...row, end: "free" } : row}
-                      />
-                    )}
-                  </div>
-                  {join ? " " : null}
-                </div>
-              );
-            })}
+              })}
       </article>
     </>
   );

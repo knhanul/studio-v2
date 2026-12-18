@@ -193,7 +193,7 @@ function sameWindow(e) {
     e.senderFrame.url === pathToFileURL(file).href
   );
 }
-ipcMain.handle("nuni:render", async (e, request) => {
+ipcMain.handle("nuni:render", async (e, request, backup) => {
   if (!sameWindow(e) || outputJob)
     throw Error("출력 창과 진행 중인 작업을 확인하세요.");
   const ctrl = new AbortController();
@@ -214,13 +214,22 @@ ipcMain.handle("nuni:render", async (e, request) => {
       },
     );
     if (canceled || !filePath || ctrl.signal.aborted) return "";
-    return await render(request, filePath, {
+    const out = await render(request, filePath, {
       signal: ctrl.signal,
       bin: encoder(__dirname),
       progress: (n, msg) => {
         if (!e.sender.isDestroyed()) e.sender.send("nuni:progress", n, msg);
       },
     });
+    if (typeof backup !== "string" || !out) return out;
+    // Keep the work file beside the film; never replace an existing one.
+    const copy = out.replace(/\.mp4$/i, "") + ".nuni.json";
+    try {
+      await require("node:fs/promises").writeFile(copy, backup, { flag: "wx" });
+      return { path: out, backup: copy };
+    } catch {
+      return { path: out, backup: "" };
+    }
   } catch (err) {
     if (ctrl.signal.aborted) return "";
     throw err;

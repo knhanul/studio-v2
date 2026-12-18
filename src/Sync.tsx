@@ -25,11 +25,14 @@ export function Sync({
   take,
   apply,
   pause,
+  suggest = false,
 }: {
   body: string;
   take: Take;
   apply: (c: Cue[]) => void;
   pause: () => void;
+  // No line has a time yet: offer the one-click estimate up front.
+  suggest?: boolean;
 }) {
   const [words, setWords] = useState<Word[]>([]);
   const modal = useRef<HTMLDialogElement>(null),
@@ -190,6 +193,37 @@ export function Sync({
     });
   }
   const count = rows.filter((c) => c.review).length;
+  const [quickMsg, tell] = useState(""),
+    [quickBusy, hold] = useState(false);
+  async function quick() {
+    if (!body.trim()) return tell("먼저 작품 준비에 원문을 입력하세요.");
+    pause();
+    hold(true);
+    tell("녹음의 소리 구간을 찾고 있습니다.");
+    const ctx = new AudioContext();
+    try {
+      const buf = await ctx.decodeAudioData(bytes(take.data).buffer);
+      const found = rough(body, buf.getChannelData(0), buf.sampleRate);
+      tell("");
+      apply(
+        found.map(({ text, start, end, review }) => ({
+          text,
+          start,
+          end,
+          review,
+        })),
+      );
+    } catch (e) {
+      tell(
+        (e instanceof Error && /음성|소리/.test(e.message)
+          ? e.message + " "
+          : "") + "재생하며 M 키로 직접 지정하세요.",
+      );
+    } finally {
+      await ctx.close();
+      hold(false);
+    }
+  }
   return (
     <>
       <Ribbon label="자동 맞춤" disabled={false}>
@@ -206,11 +240,39 @@ export function Sync({
           자동 자막 맞추기
         </button>
       </Ribbon>
-      <p>
-        {ready
-          ? "한국어 음성인식 · 원문 대조"
-          : "파형으로 시간 추정 · 인식 JSON 불러오기"}
-      </p>
+      {suggest ? (
+        <div className="syncSuggest">
+          <b>자막 시간이 아직 없습니다</b>
+          <p>
+            녹음의 소리 구간으로 각 행의 시작과 끝을 추정해 채웁니다. 추정한
+            행은 주황색으로 표시되니 들으며 확인하세요.
+          </p>
+          <button className="primary" disabled={quickBusy} onClick={quick}>
+            소리 구간으로 자동 맞추기
+          </button>
+          {ready && (
+            <button
+              disabled={quickBusy}
+              onClick={() => {
+                pause();
+                setRows([]);
+                setMsg("");
+                filter(false);
+                modal.current?.showModal();
+              }}
+            >
+              음성인식으로 정밀하게 맞추기
+            </button>
+          )}
+          {quickMsg && <small role="status">{quickMsg}</small>}
+        </div>
+      ) : (
+        <p>
+          {ready
+            ? "한국어 음성인식 · 원문 대조"
+            : "소리 구간으로 시간 추정 · 인식 결과 파일 불러오기"}
+        </p>
+      )}
       <dialog
         ref={modal}
         className="sync"

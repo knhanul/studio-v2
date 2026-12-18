@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pl:
   data=json.loads(Path(tmp+'/p.json').read_text())
   assert data['body']==body and data['guide']['rows'][0]['note']=='천천히'
   assert [c['text'] for c in data['takes'][0]['cues']]==[s for s in body.splitlines() if s]
-  click('＋ 새 작품');p.locator('input[accept=".json"]').set_input_files(tmp+'/p.json')
+  click('다른 작품');click('＋ 새 작품');p.locator('input[accept=".json"]').set_input_files(tmp+'/p.json')
   p.locator('.detour').click();p.get_by_text('가이드 검토·수정').wait_for();p.locator('.workflowBar button').first.click();p.locator('.body').fill('바뀐 원문')
   click('다음 · 낭송 녹음 →');assert p.locator('article').inner_text()=='바뀐 원문'
   print('GUIDE PASS', 'mock' if mock else 'manual')

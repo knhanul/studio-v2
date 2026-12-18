@@ -1,4 +1,12 @@
-import { flow, order, steps, forward, backward, detour } from "./workflow";
+import {
+  flow,
+  order,
+  steps,
+  forward,
+  backward,
+  detour,
+  optional,
+} from "./workflow";
 import { Ribbon, Tools } from "./Ribbon";
 
 import { ExportPanel } from "./ExportPanel";
@@ -19,6 +27,7 @@ import {
   validate,
   removeTake,
   audioName,
+  stamp,
   type Project,
   type Take,
   type Cue,
@@ -71,7 +80,12 @@ function Studio({
       () => localStorage.getItem("nuni-countdown") !== "0",
     ),
     [probe, listen] = state(-1),
-    [naming, rename] = state<number>();
+    [naming, rename] = state<number>(),
+    [taps, setTaps] = state<number[]>([]);
+  // Prompter: when each line's reading began, in seconds from the recording start.
+  const tapped = useRef<number[]>([]),
+    began = useRef(0);
+  const rows = React.useMemo(() => lines(p.body).length, [p.body]);
   const frozen = busy || recording || editing || switching || count > 0;
   const progress = React.useMemo(() => flow(p), [p]);
   const pos = order.indexOf(tab),
@@ -187,6 +201,15 @@ function Studio({
     }
   }
   const versionBox = useRef<HTMLDialogElement>(null);
+  const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (e: MouseEvent) => {
+      if (menu.current?.open && !menu.current.contains(e.target as Node))
+        menu.current.open = false;
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
   const labelInput = useRef<HTMLInputElement>(null);
   async function savePoint() {
     const name = labelInput.current?.value.trim();
@@ -205,10 +228,35 @@ function Studio({
       block(false);
     }
   }
-  function rendered() {
+  function rendered(saved = false) {
     work.exported = p;
+    if (saved) backedUp();
     void persist(work, p, tab).catch(failure);
   }
+  // Recordings live only in this device's storage until saved to a file:
+  // offer a backup after recording, while timing captions and before export.
+  const backupKey = "nuni-backup-" + work.id,
+    takeMark = p.takes.map((t) => t.seconds + ":" + t.data.length).join("|");
+  const [backedMark, setBacked] = state(
+      () => localStorage.getItem(backupKey) ?? "",
+    ),
+    [later, defer] = state("");
+  function backedUp() {
+    localStorage.setItem(backupKey, takeMark);
+    setBacked(takeMark);
+  }
+  function backup() {
+    download(
+      title + ".nuni.json",
+      new Blob([JSON.stringify(p)], { type: "application/json" }),
+    );
+    backedUp();
+  }
+  const nudge =
+    !!p.takes.length &&
+    takeMark !== backedMark &&
+    later !== takeMark &&
+    [1, 3, 7].includes(tab);
   useEffect(() => {
     function warn(e: BeforeUnloadEvent) {
       if (draft || frozen || status !== "자동 저장됨") {
@@ -228,11 +276,12 @@ function Studio({
   function replace(next: Project) {
     void switchTo(session(next));
   }
-  async function add(file: Blob, name: string) {
+  async function add(file: Blob, name: string, marks: number[] = []) {
     lock(true);
     reset();
     try {
-      const t = await analyze(file, name, p.body);
+      let t = await analyze(file, name, p.body);
+      if (marks.length) t = { ...t, cues: stamp(t.cues, marks, t.seconds) };
       update({ takes: [...p.takes, t], active: p.takes.length });
       go(1);
     } catch {
@@ -248,10 +297,12 @@ function Studio({
     const end = stop.current;
     if (!end) return;
     stop.current = null;
+    const marks = tapped.current;
+    tapped.current = [];
     lock(true);
     rec(false);
     try {
-      await add(await end(), "녹음 " + (p.takes.length + 1) + ".wav");
+      await add(await end(), "녹음 " + (p.takes.length + 1) + ".wav", marks);
     } catch {
       alert("녹음 저장에 실패했습니다.");
     } finally {
@@ -305,7 +356,12 @@ function Studio({
           alert("마이크 연결이 끊겨 녹음을 마쳤습니다.");
         },
       );
+      began.current = performance.now();
+      tapped.current = [];
+      setTaps([]);
       rec(true);
+      // Space taps lines; keep it from pressing the focused record button.
+      (document.activeElement as HTMLElement | null)?.blur();
       refresh();
     } catch (err) {
       console.error(String(err));
@@ -316,6 +372,35 @@ function Studio({
       lock(false);
     }
   }
+  function tap() {
+    if (!stop.current || tapped.current.length > rows) return;
+    tapped.current = [
+      ...tapped.current,
+      (performance.now() - began.current) / 1000,
+    ];
+    setTaps(tapped.current);
+  }
+  function untap() {
+    tapped.current = tapped.current.slice(0, -1);
+    setTaps(tapped.current);
+  }
+  useEffect(() => {
+    if (tab !== 1 || !recording || !rows) return;
+    function key(e: KeyboardEvent) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const next = e.code === "Space" || e.code === "ArrowDown",
+        back = e.code === "ArrowUp" || e.code === "Backspace";
+      if (!next && !back) return;
+      e.preventDefault();
+      if (e.type === "keydown" && !e.repeat) next ? tap() : untap();
+    }
+    window.addEventListener("keydown", key);
+    window.addEventListener("keyup", key);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("keyup", key);
+    };
+  }, [tab, recording, rows]);
   function seek(s: number) {
     if (audio.current) {
       audio.current.currentTime = s;
@@ -426,42 +511,53 @@ function Studio({
         >
           {versionNote || "버전 저장"}
         </button>
-        <button disabled={frozen || draft} onClick={() => replace(fresh())}>
-          ＋ 새 작품
-        </button>
-        {!switching && (
-          <label className={frozen ? "off" : ""}>
-            열기
-            <input
-              hidden
-              type="file"
-              accept=".json"
-              disabled={frozen || draft}
-              onChange={async (e) => {
-                const f = e.target.files?.[0];
-                e.target.value = "";
-                if (f)
-                  try {
-                    replace(validate(JSON.parse(await f.text())));
-                  } catch {
-                    alert("올바른 작품 백업 파일을 선택하세요.");
-                  }
-              }}
-            />
-          </label>
-        )}
-        <button
-          className="dark"
-          disabled={frozen}
-          onClick={() =>
-            download(
-              title + ".nuni.json",
-              new Blob([JSON.stringify(p)], { type: "application/json" }),
-            )
-          }
-        >
+        <button className="dark" disabled={frozen} onClick={backup}>
           작품 백업 ↓
         </button>
+        {!switching && (
+          <details
+            className={"fileMenu" + (frozen || draft ? " off" : "")}
+            ref={menu}
+            onToggle={(e) => {
+              if ((frozen || draft) && e.currentTarget.open)
+                e.currentTarget.open = false;
+            }}
+          >
+            <summary>다른 작품</summary>
+            <div>
+              <button
+                disabled={frozen || draft}
+                onClick={() => {
+                  menu.current!.open = false;
+                  replace(fresh());
+                }}
+              >
+                ＋ 새 작품
+              </button>
+              <label className={frozen ? "off" : ""}>
+                백업 파일 열기
+                <input
+                  hidden
+                  type="file"
+                  accept=".json"
+                  disabled={frozen || draft}
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (menu.current) menu.current.open = false;
+                    if (f)
+                      try {
+                        replace(validate(JSON.parse(await f.text())));
+                      } catch {
+                        alert("올바른 작품 백업 파일을 선택하세요.");
+                      }
+                  }}
+                />
+              </label>
+              <small>지금 작품은 자동 저장된 뒤 닫힙니다.</small>
+            </div>
+          </details>
+        )}
       </header>
       <dialog ref={versionBox} className="versionBox" aria-label="버전 저장">
         <form
@@ -504,24 +600,29 @@ function Studio({
           </button>
           <nav aria-label="제작 단계">
             {order.map((i, k) => (
-              <button
-                key={i}
-                aria-label={steps[i]}
-                aria-current={tab === i ? "step" : undefined}
-                title={steps[i] + " · " + progress.notes[i]}
-                disabled={frozen || !progress.access[i]}
-                className={tab === i ? "on" : ""}
-                onClick={() => move(i)}
-              >
-                <em className={progress.done[i] ? "finished" : ""}>
-                  {String(k + 1).padStart(2, "0")}
-                </em>
-                <span>
-                  {steps[i]}
-                  <small>{progress.notes[i]}</small>
-                </span>
-                {progress.done[i] && <b>✓</b>}
-              </button>
+              <React.Fragment key={i}>
+                {groups[i] && <div className="railGroup">{groups[i]}</div>}
+                <button
+                  aria-label={steps[i]}
+                  aria-current={tab === i ? "step" : undefined}
+                  title={steps[i] + " · " + progress.notes[i]}
+                  disabled={frozen || !progress.access[i]}
+                  className={
+                    (tab === i ? "on" : "") +
+                    (optional.includes(i) ? " optionalStep" : "")
+                  }
+                  onClick={() => move(i)}
+                >
+                  <em className={progress.done[i] ? "finished" : ""}>
+                    {String(k + 1).padStart(2, "0")}
+                  </em>
+                  <span>
+                    {steps[i]}
+                    <small>{progress.notes[i]}</small>
+                  </span>
+                  {progress.done[i] && <b>✓</b>}
+                </button>
+              </React.Fragment>
             ))}
           </nav>
         </div>
@@ -667,7 +768,15 @@ function Studio({
                             </button>
                           </div>
                         </div>
-                        <Reader p={p} size={size} />
+                        <Reader
+                          p={p}
+                          size={size}
+                          at={
+                            tab === 1 && recording && rows
+                              ? taps.length - 1
+                              : undefined
+                          }
+                        />
                       </>
                     ) : (
                       <>
@@ -894,6 +1003,42 @@ function Studio({
                                     : "입력 양호"}
                           </small>
                         )}
+                        {!!rows &&
+                          (recording ? (
+                            <div className="prompterBox">
+                              <b>
+                                {taps.length > rows
+                                  ? "마지막 행 종료 · 녹음 완료를 누르세요"
+                                  : taps.length
+                                    ? taps.length + " / " + rows + "행 읽는 중"
+                                    : "첫 행을 읽기 시작할 때 Space"}
+                              </b>
+                              <div>
+                                <button
+                                  disabled={!taps.length}
+                                  onClick={untap}
+                                  title="↑ 또는 Backspace"
+                                >
+                                  ↑ 한 행 되돌리기
+                                </button>
+                                <button
+                                  className="primary"
+                                  disabled={taps.length > rows}
+                                  onClick={tap}
+                                  title="Space 또는 ↓"
+                                >
+                                  {taps.length >= rows
+                                    ? "마지막 행 끝 · Space"
+                                    : "다음 행 · Space"}
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <small className="prompterHint">
+                              녹음 중 각 행을 읽기 시작할 때 Space를 누르면 자막
+                              시간이 함께 기록됩니다. 누르지 않아도 됩니다.
+                            </small>
+                          ))}
                         <Ribbon label="녹음" disabled={false}>
                           <button
                             className="record"
@@ -953,6 +1098,7 @@ function Studio({
                             choose(0);
                             edit({ previous: cues, cues: rows });
                           }}
+                          suggest={progress.pending}
                         />
                         {take.previous && (
                           <button
@@ -1258,20 +1404,24 @@ function Studio({
               미디어 확인
             </button>
           )}
-          {tab === 7 ? (
-            <button
-              className="dark"
-              disabled={frozen}
-              onClick={() =>
-                download(
-                  title + ".nuni.json",
-                  new Blob([JSON.stringify(p)], { type: "application/json" }),
-                )
-              }
-            >
-              작품 백업
-            </button>
-          ) : (
+          {nudge && !frozen && (
+            <div className="backupNudge">
+              <button
+                title="자동 저장은 이 기기에만 남습니다. 브라우저 데이터를 지우거나 기기를 바꾸면 사라질 수 있습니다."
+                onClick={backup}
+              >
+                새 녹음 백업 권장 · 지금 백업하기
+              </button>
+              <button
+                aria-label="백업 안내 닫기"
+                title="이 녹음에 대해 다시 표시하지 않음"
+                onClick={() => defer(takeMark)}
+              >
+                ×
+              </button>
+            </div>
+          )}
+          {tab === 7 ? null : (
             <>
               {side !== undefined && (
                 <button
@@ -1301,6 +1451,13 @@ function Studio({
     </>
   );
 }
+// Rail headings, shown above the first step of each stage.
+const groups: Record<number, string> = {
+  0: "준비",
+  1: "낭송",
+  4: "영상",
+  7: "출력",
+};
 const root = createRoot(document.getElementById("root")!);
 function App() {
   const [work, open] = state<Session>();

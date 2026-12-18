@@ -41,7 +41,7 @@ with sync_playwright() as pl:
  click('＋ 새 작품')
  p.locator('.title').fill('바람을 듣는 시간')
  p.locator('.body').fill('숲으로 향하는 아침')
- click('다음 · 작품 분석 →')
+ click('작품 분석 · 선택')
  click('작품 관리')
  expect(cards).to_have_count(2)
  p.locator('input[accept=".json"]').set_input_files('examples/NUNI-Studio-v2-0.20.0-sound.nuni.json')

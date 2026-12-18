@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pl:
   assert 'base64' not in json.dumps(data)
   cut=save('작품 백업 ↓','backup.json')
   assert base64.b64decode(cut['takes'][0]['data'].split(',')[1])==Path(f).read_bytes()
-  click('＋ 새 작품');p.locator('input[accept=".json"]').set_input_files(tmp+'/backup.json')
+  click('다른 작품');click('＋ 새 작품');p.locator('input[accept=".json"]').set_input_files(tmp+'/backup.json')
   p.get_by_text('테이크 1').wait_for();p.locator('nav button').nth(5).click()
   p.get_by_text('확정됨',exact=True).wait_for()
   p.locator('nav button').nth(6).click()
@@ -97,7 +97,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pl:
    assert p.locator('.screen img').evaluate('el=>el.naturalWidth')==320
   data=save('작품 백업 ↓','media.json')
   assert len(data['takes'][0]['media']['assets'])==(5 if mock else 1)
-  click('＋ 새 작품');p.locator('input[accept=".json"]').set_input_files(tmp+'/media.json')
+  click('다른 작품');click('＋ 새 작품');p.locator('input[accept=".json"]').set_input_files(tmp+'/media.json')
   p.get_by_text('테이크 1').wait_for();p.locator('nav button').nth(6).click()
   p.locator('.jobList .ready').first.wait_for()
   assert p.locator('.jobList .ready').count()==(4 if mock else 1)
@@ -150,7 +150,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pl:
   assert p.locator('.timeline audio').last.evaluate('a=>a.paused')
   final=save('작품 백업 ↓','mix.json')
   for k in ['data','cues','seconds','board']:assert final['takes'][0][k]==data['takes'][0][k]
-  click('＋ 새 작품');p.locator('input[accept=".json"]').set_input_files(tmp+'/mix.json')
+  click('다른 작품');click('＋ 새 작품');p.locator('input[accept=".json"]').set_input_files(tmp+'/mix.json')
   p.get_by_text('테이크 1').wait_for();p.locator('nav button').nth(7).click()
   p.get_by_label('다음 장면').click()
   assert p.get_by_label('낭송 재생 위치').input_value()=='11100'

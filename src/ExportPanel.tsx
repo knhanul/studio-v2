@@ -8,17 +8,19 @@ import { ReadinessBadge, useReadiness, type EncoderCheck } from "./Readiness";
 declare global {
   interface Window {
     nuniExport?: {
+      // Older apps answer with the path only; newer ones also save the work file.
       run: (
         req: Request,
         progress: (n: number, label: string) => void,
-      ) => Promise<string>;
+        backup?: string,
+      ) => Promise<string | { path: string; backup: string }>;
       cancel: () => void;
       check?: (again?: boolean) => Promise<EncoderCheck>;
     };
   }
 }
 type Props = {
-  onRendered: () => void;
+  onRendered: (backedUp: boolean) => void;
   p: Project;
   go: (n: number) => void;
   lock: (v: boolean) => void;
@@ -91,14 +93,28 @@ export function ExportPanel({
     progress(0);
     say("새 MP4 파일의 저장 위치를 선택하세요.");
     try {
-      const dest = await bridge.run(request, (n, label) => {
-        progress(n);
-        say(label);
-      });
+      const out = await bridge.run(
+        request,
+        (n, label) => {
+          progress(n);
+          say(label);
+        },
+        JSON.stringify(p),
+      );
+      const dest = typeof out === "string" ? out : out?.path;
+      const copy = typeof out === "string" ? "" : out?.backup;
       if (dest) {
-        onRendered();
+        onRendered(!!copy);
         progress(100);
-        say("저장 완료 · " + dest);
+        say(
+          "저장 완료 · " +
+            dest +
+            (copy
+              ? " · 작품 백업도 함께 저장했습니다"
+              : typeof out === "string"
+                ? ""
+                : " · 작품 백업은 저장하지 못했습니다. 작품 백업을 따로 저장하세요."),
+        );
       } else {
         progress(0);
         say("출력을 취소했습니다.");

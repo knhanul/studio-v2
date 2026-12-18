@@ -11,11 +11,11 @@ contextBridge.exposeInMainWorld("nuniAI", {
   },
 });
 contextBridge.exposeInMainWorld("nuniExport", {
-  run: async (request, progress) => {
+  run: async (request, progress, backup) => {
     const listener = (_, n, label) => progress(n, label);
     ipcRenderer.on("nuni:progress", listener);
     try {
-      return await ipcRenderer.invoke("nuni:render", request);
+      return await ipcRenderer.invoke("nuni:render", request, backup);
     } finally {
       ipcRenderer.removeListener("nuni:progress", listener);
     }

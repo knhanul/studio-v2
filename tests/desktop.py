@@ -122,6 +122,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pl:
             box.get_by_text('선택한 화풍 적용').click()
             with p.expect_download() as dl:p.get_by_text('작품 백업 ↓',exact=True).click()
             dl.value.save_as(tmp+'/variants.json')
+            p.locator('.fileMenu summary').click()
             p.get_by_text('＋ 새 작품',exact=True).click()
             p.locator('input[accept=".json"]').set_input_files(tmp+'/variants.json')
             p.locator('nav button').nth(6).click()

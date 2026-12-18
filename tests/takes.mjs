@@ -60,3 +60,31 @@ test("saved take names keep an audio extension", () => {
     "x.webm",
   );
 });
+test("line taps while recording become caption times", async () => {
+  const { stamp, lines } = await import("../src/model.ts");
+  const cues = lines("하나\n둘\n셋");
+  // taps at 1.0, 2.5 and 4.0, plus a closing tap at 5.0
+  assert.deepEqual(
+    stamp(cues, [1, 2.5, 4, 5], 6).map((c) => [c.start, c.end]),
+    [
+      [0.85, 2.35],
+      [2.35, 3.85],
+      [3.85, 4.85],
+    ],
+  );
+  // no closing tap: the last tapped line runs to the end; untapped lines stay empty
+  assert.deepEqual(
+    stamp(cues, [0.1, 2], 3).map((c) => [c.start, c.end]),
+    [
+      [0, 1.85],
+      [1.85, 3],
+      [null, null],
+    ],
+  );
+  // a tap closer than the lead never goes before the line before it
+  assert.deepEqual(stamp(cues, [1, 1.05], 2)[1].start, 0.9);
+  assert.deepEqual(
+    stamp(cues, [], 2).map((c) => c.start),
+    [null, null, null],
+  );
+});
