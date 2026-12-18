@@ -183,12 +183,16 @@ function transitionGraph(p, c, fx, keepTail) {
       "-i",
       "pipe:0",
     );
+    // Overlay emits one frame per scene frame. Renumber instead of fps=30:
+    // FFmpeg 6.x fps drops the last overlaid frame at end of stream.
     graph +=
       "[scene];[1:v]scale=" +
       w +
       ":" +
       h +
-      ":flags=bilinear,format=yuva420p[weather];[scene][weather]overlay=shortest=1:format=yuv420,fps=30";
+      ":flags=bilinear,format=yuva420p[weather];[scene][weather]overlay=shortest=1:format=yuv420,settb=1/" +
+      fps +
+      ",setpts=N";
   }
   if (fx.overlap) {
     inputs.push(
@@ -282,7 +286,8 @@ function run(bin, dir, args, signal, update, layer) {
         stdio: [layer ? "pipe" : "ignore", "pipe", "pipe"],
       },
     );
-    let encoded = 0;
+    // null: FFmpeg gave no frame count (6.x omits it when video is only copied).
+    let encoded = null;
     let err = "",
       buffer = "";
     const stop = () => proc.kill("SIGKILL");
@@ -547,7 +552,16 @@ export async function render(
       report(90 + Math.min(9, (9 * s) / t.seconds), "음성 합성 및 MP4 저장"),
     );
     signal.throwIfAborted();
-    if (written !== frames)
+    const muxed =
+      written ??
+      (await run(
+        bin,
+        dir,
+        [...input, "-i", "result.mp4", "-map", "0:v:0", "-f", "null", "-"],
+        signal,
+        () => {},
+      ));
+    if (muxed !== frames)
       throw Error("완성 영상의 프레임 수가 맞지 않습니다.");
     const result = join(dir, "result.mp4");
     if (!(await stat(result)).size) throw Error("출력 결과가 비어 있습니다.");
