@@ -1,0 +1,143 @@
+import { type Art, validArt } from "./art.ts";
+import { type Mix, validateMix } from "./timeline.ts";
+import { type Library, validateLibrary } from "./media.ts";
+import { validateBoard, ms, type Board } from "./board.ts";
+import { validateGuide, type Guide } from "./guide.ts";
+export type Cue = {
+  review?: boolean;
+  text: string;
+  start: number | null;
+  end: number | null;
+};
+export type Take = {
+  art?: Art;
+  omitCaptions?: boolean;
+  mix?: Mix;
+  media?: Library;
+  board?: Board;
+  parent?: number;
+  previous?: Cue[];
+  name: string;
+  data: string;
+  seconds: number;
+  peaks: number[];
+  cues: Cue[];
+};
+export type Project = {
+  guide?: Guide;
+  version: 2;
+  title: string;
+  author: string;
+  body: string;
+  takes: Take[];
+  active: number;
+};
+export const fresh = (): Project => ({
+  version: 2,
+  title: "",
+  author: "",
+  body: "",
+  takes: [],
+  active: 0,
+});
+export const lines = (s: string): Cue[] =>
+  s
+    .split(/\r?\n/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .map((text) => ({ text, start: null, end: null }));
+export function clock(t: number, srt = false) {
+  const ms = Math.round(t * 1000);
+  const digits = (n: number) => String(Math.floor(n)).padStart(2, "0");
+  return (
+    (srt || ms >= 3600000 ? digits(ms / 3600000) + ":" : "") +
+    digits((ms / 60000) % 60) +
+    ":" +
+    digits((ms / 1000) % 60) +
+    (srt ? "," : ".") +
+    String(ms % 1000).padStart(3, "0")
+  );
+}
+export function subtitles(cues: Cue[], duration: number) {
+  cues = cues.filter(
+    (c) => c.text.trim() || c.start !== null || c.end !== null,
+  );
+  if (!cues.length) throw Error("자막을 먼저 추가하세요.");
+  let prev = 0;
+  return cues
+    .map(({ text, start, end }, i) => {
+      if (
+        !text.trim() ||
+        !Number.isFinite(start) ||
+        !Number.isFinite(end) ||
+        start === null ||
+        end === null ||
+        Math.round(start * 1000) < prev ||
+        Math.round(end * 1000) <= Math.round(start * 1000) ||
+        Math.round(end * 1000) > Math.round(duration * 1000)
+      )
+        throw Error(
+          i +
+            1 +
+            "번째 자막의 내용과 시간을 확인하세요. 빈칸, 겹침, 음성 길이 초과는 저장할 수 없습니다.",
+        );
+      prev = Math.round(end * 1000);
+      return (
+        i +
+        1 +
+        "\n" +
+        clock(start, true) +
+        " --> " +
+        clock(end, true) +
+        "\n" +
+        text.trim() +
+        "\n"
+      );
+    })
+    .join("\n");
+}
+export function validate(p: Project) {
+  const str = (x: unknown) => typeof x === "string";
+  if (
+    p?.version !== 2 ||
+    ![p.title, p.author, p.body].every(str) ||
+    !Array.isArray(p.takes) ||
+    !Number.isInteger(p.active) ||
+    p.active < 0 ||
+    p.active >= Math.max(1, p.takes.length) ||
+    !p.takes.every(
+      (t, i) =>
+        (t.parent === undefined ||
+          (Number.isInteger(t.parent) && t.parent >= 0 && t.parent < i)) &&
+        (t.art === undefined || validArt(t.art)) &&
+        (t.omitCaptions === undefined || typeof t.omitCaptions === "boolean") &&
+        str(t.name) &&
+        /^data:audio\/[a-z0-9.+-]+;base64,/i.test(t.data) &&
+        Number.isFinite(t.seconds) &&
+        t.seconds > 0 &&
+        Array.isArray(t.peaks) &&
+        t.peaks.length <= 1000 &&
+        t.peaks.every(Number.isFinite) &&
+        (t.previous === undefined ||
+          (Array.isArray(t.previous) &&
+            t.previous.every(
+              (c) =>
+                str(c.text) &&
+                [c.start, c.end].every((x) => x === null || Number.isFinite(x)),
+            ))) &&
+        Array.isArray(t.cues) &&
+        t.cues.every(
+          (c) =>
+            str(c.text) &&
+            [c.start, c.end].every((x) => x === null || Number.isFinite(x)),
+        ),
+    )
+  )
+    throw Error("누니 스튜디오 2 백업 파일을 확인하세요.");
+  if (p.guide !== undefined) validateGuide(p.guide);
+  for (const t of p.takes)
+    if (t.board !== undefined) validateBoard(t.board, ms(t.seconds));
+  for (const t of p.takes) if (t.media !== undefined) validateLibrary(t.media);
+  for (const t of p.takes) if (t.mix !== undefined) validateMix(t.mix);
+  return p;
+}

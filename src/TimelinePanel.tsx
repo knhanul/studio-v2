@@ -1,0 +1,857 @@
+import { TrackEditor } from "./TrackEditor";
+import { SoundPanel } from "./SoundPanel";
+import { useSound } from "./soundPreview.ts";
+import { Caption, CaptionDesign } from "./CaptionDesign";
+import { WeatherLayer, WeatherPanel } from "./WeatherPanel";
+import { weatherNames } from "./weather.ts";
+import { SceneTransitions, TransitionOverlay } from "./SceneTransitions";
+import { EffectDirector } from "./EffectDirector";
+import { paths, tones, curves, atmosphere } from "./effects.ts";
+import { Ribbon } from "./Ribbon";
+import { useState, useRef, useEffect, useMemo, useLayoutEffect } from "react";
+import { clock, type Project, type Take } from "./model";
+import { context, signature, ms } from "./board";
+import { selected } from "./media";
+import {
+  sequence,
+  defaults,
+  motion,
+  modes,
+  moves,
+  positions,
+  gain,
+  videoAt,
+  type Mix,
+  type Cut,
+} from "./timeline";
+type Props = {
+  p: Project;
+  lock: (v: boolean) => void;
+  save: (m: Mix) => void;
+  go: (n: number) => void;
+  selectTake: (n: number) => void;
+};
+export function Timeline(props: Props) {
+  const { p, go } = props,
+    t = p.takes[p.active],
+    b = t.board;
+  if (!b?.confirmed || b.signature !== signature(context(p, t)))
+    return (
+      <div className="mediaGate">
+        <strong>TIMELINE</strong>
+        <h2>현재 낭송의 장면표를 먼저 확정하세요.</h2>
+        <button className="dark" onClick={() => go(4)}>
+          스토리보드로 이동
+        </button>
+      </div>
+    );
+  return <Player {...props} t={t} />;
+}
+function Player({
+  p,
+  t,
+  save: commit,
+  lock,
+  go,
+  selectTake,
+}: Props & { t: Take }) {
+  const b = t.board!,
+    total = ms(t.seconds),
+    mix = useMemo(() => t.mix ?? defaults(), [t.mix]);
+  const rows = useMemo(
+    () => sequence(b, total, mix, t.media),
+    [b, total, mix, t.media],
+  );
+  const bg = t.media?.includeMusic ? selected(t.media, "BGM") : undefined;
+  const [mute, silence] = useState(0),
+    [zoom, scale] = useState(1),
+    [loop, setLoop] = useState(false),
+    [large, expand] = useState(false);
+  const monitor = useRef<HTMLDivElement>(null),
+    cycle = useRef<{ start: number; end: number } | null>(null);
+  const past = useRef<Mix[]>([]),
+    future = useRef<Mix[]>([]);
+  const sound = useSound(t.data, bg?.data, rows, mix, !!mix.sound, mute);
+  const voice = useRef<HTMLAudioElement>(null),
+    video = useRef<HTMLVideoElement>(null),
+    music = useRef<HTMLAudioElement>(null);
+  const [time, setTime] = useState(0),
+    [playing, play] = useState(false),
+    [error, warn] = useState("");
+  const i = Math.max(0, rows.filter((x) => x.start <= time).length - 1),
+    row = rows[i],
+    a = row.asset;
+  const duration = (row.end - row.start) / 1000,
+    local = (time - row.start) / 1000;
+  const cue =
+    !t.omitCaptions &&
+    t.cues.find(
+      (c) =>
+        c.start !== null &&
+        c.end !== null &&
+        ms(c.start) <= time &&
+        time < ms(c.end),
+    );
+  const length = bg?.seconds ?? 0;
+  const frame =
+    a?.kind === "video"
+      ? videoAt(local, duration, a.seconds, row.cut.mode)
+      : undefined;
+  useLayoutEffect(() => {
+    cycle.current = loop ? { start: row.start, end: row.end } : null;
+  }, [loop, row.start, row.end]);
+  const group = useRef<{ el: Element; at: number } | null>(null);
+  function save(next: Mix) {
+    const el = document.activeElement,
+      now = performance.now();
+    const continuous = el?.matches("input[type=range],input[type=color]");
+    if (
+      !continuous ||
+      !group.current ||
+      group.current.el !== el ||
+      now - group.current.at > 450
+    ) {
+      past.current = [...past.current.slice(-49), mix];
+    }
+    group.current = continuous && el ? { el, at: now } : null;
+    future.current = [];
+    commit(next);
+  }
+  function history(redo: boolean) {
+    const from = redo ? future : past,
+      to = redo ? past : future;
+    const next = from.current.pop();
+    if (!next) return;
+    voice.current?.pause();
+    group.current = null;
+    to.current.push(mix);
+    commit(next);
+  }
+  const hideTimer = useRef<number | undefined>(undefined);
+  function wake() {
+    const el = monitor.current;
+    if (!el) return;
+    el.classList.remove("quietView");
+    clearTimeout(hideTimer.current);
+    if (large && playing)
+      hideTimer.current = window.setTimeout(
+        () => el.classList.add("quietView"),
+        2000,
+      );
+  }
+  useEffect(() => {
+    wake();
+    return () => clearTimeout(hideTimer.current);
+  }, [large, playing]);
+  async function fullscreen() {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+      return;
+    }
+    if (large) {
+      expand(false);
+      return;
+    }
+    try {
+      await monitor.current!.requestFullscreen();
+    } catch {
+      expand(true);
+    }
+  }
+  useEffect(() => {
+    const onFull = () => expand(document.fullscreenElement === monitor.current);
+    document.addEventListener("fullscreenchange", onFull);
+    return () => document.removeEventListener("fullscreenchange", onFull);
+  }, []);
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (document.querySelector("dialog[open]") || e.altKey) return;
+      if (e.key === "Escape" && large) {
+        expand(false);
+        return;
+      }
+      if (
+        (e.target as Element).matches(
+          "textarea,input:not([type=range]),[contenteditable=true]",
+        )
+      )
+        return;
+      if ((e.ctrlKey || e.metaKey) && ["KeyZ", "KeyY"].includes(e.code)) {
+        e.preventDefault();
+        history(e.shiftKey || e.code === "KeyY");
+      } else if (
+        !e.ctrlKey &&
+        !e.metaKey &&
+        e.code === "Space" &&
+        !(e.target as Element).matches("button,select")
+      ) {
+        e.preventDefault();
+        if (!e.repeat) toggle();
+      }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  function repeatScene() {
+    if (!loop && time >= row.end) seek(row.start);
+    setLoop(!loop);
+  }
+  const change = (x: Partial<Mix>) => save({ ...mix, ...x });
+  const cut = (x: Partial<Cut>) =>
+    change({
+      cuts: { ...mix.cuts, [row.key]: { ...row.cut, start: row.start, ...x } },
+    });
+  function seek(v: number) {
+    const next = Math.max(0, Math.min(total, v));
+    if (voice.current) voice.current.currentTime = next / 1000;
+    setTime(next);
+  }
+  function toggle() {
+    const el = voice.current!;
+    if (!el.paused) {
+      el.pause();
+      return;
+    }
+    if (mix.sound && !sound.url) return;
+    if (time >= total) seek(loop ? row.start : 0);
+    warn("");
+    el.play().catch(() => warn("낭송 파일을 재생할 수 없습니다."));
+  }
+  useEffect(() => {
+    const v = voice.current!;
+    let raf = 0;
+    function refresh() {
+      const span = cycle.current;
+      if (span && !v.paused && ms(v.currentTime) >= span.end) {
+        v.currentTime = span.start / 1000;
+      }
+      setTime(Math.min(total, ms(v.currentTime)));
+      if (!v.paused) raf = requestAnimationFrame(refresh);
+    }
+    function start() {
+      cancelAnimationFrame(raf);
+      play(true);
+      refresh();
+    }
+    function pause() {
+      cancelAnimationFrame(raf);
+      if (v.ended && cycle.current) {
+        v.currentTime = cycle.current.start / 1000;
+        setTime(cycle.current.start);
+        v.play().catch(() => play(false));
+        return;
+      }
+      play(false);
+      setTime(v.ended ? total : Math.min(total, ms(v.currentTime)));
+      music.current?.pause();
+      video.current?.pause();
+    }
+    v.addEventListener("playing", start);
+    v.addEventListener("pause", pause);
+    v.addEventListener("ended", pause);
+    v.addEventListener("waiting", pause);
+    return () => {
+      cancelAnimationFrame(raf);
+      v.removeEventListener("playing", start);
+      v.removeEventListener("pause", pause);
+      v.removeEventListener("ended", pause);
+      v.removeEventListener("waiting", pause);
+      v.pause();
+      music.current?.pause();
+    };
+  }, [t.data, total]);
+  function sync(
+    el: HTMLMediaElement | null,
+    target: number,
+    rate: number,
+    run: boolean,
+  ) {
+    if (!el || el.readyState < 1 || el.error) return;
+    if (el.playbackRate !== rate) el.playbackRate = rate;
+    if (!el.seeking && Math.abs(el.currentTime - target) > (run ? 0.12 : 0.002))
+      el.currentTime = target;
+    if (!run) el.pause();
+    else if (el.paused && !el.ended)
+      el.play().catch((e) => {
+        if (e.name !== "AbortError")
+          warn("미디어 재생 실패 · 파일 형식을 확인하세요.");
+      });
+  }
+  function align() {
+    if (frame)
+      sync(
+        video.current,
+        frame.time,
+        frame.rate,
+        playing && !frame.hold && time < total,
+      );
+    if (music.current && length > 0) {
+      const s = time / 1000;
+      music.current.volume = gain(s, t.seconds, length, mix);
+      sync(
+        music.current,
+        mix.repeat ? s % length : Math.min(s, length),
+        1,
+        playing && time < total && (mix.repeat || s < length),
+      );
+    }
+  }
+  useLayoutEffect(align);
+  const [w, h] = b.ratio.split(":").map(Number);
+  const missing = rows.filter((r) => r.note);
+  return (
+    <div className="timeline">
+      <audio
+        ref={voice}
+        muted={!mix.sound && !!(mute & 1)}
+        src={mix.sound ? sound.url : t.data}
+        onLoadedMetadata={() => {
+          if (voice.current) voice.current.currentTime = time / 1000;
+        }}
+        preload="auto"
+      />
+      {mix.sound && sound.error && <small role="alert">{sound.error}</small>}
+      {bg && !mix.sound && (
+        <audio
+          ref={music}
+          muted={!!(mute & 2)}
+          src={bg.data}
+          loop={mix.repeat}
+          preload="auto"
+          onSeeked={align}
+          onLoadedMetadata={align}
+          onError={() => warn("BGM 재생 불가")}
+        />
+      )}
+      <div className="storyBar">
+        <div>
+          <strong>TIMELINE</strong>
+          <h2>
+            {p.title || "제목 없는 작품"} · {b.ratio}
+          </h2>
+        </div>
+        <select
+          aria-label="편집 테이크"
+          value={p.active}
+          onChange={(e) => selectTake(+e.target.value)}
+        >
+          {p.takes.map((x, j) => (
+            <option key={j} value={j}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+        <SoundPanel
+          rows={rows}
+          t={t}
+          title={p.title}
+          mix={mix}
+          bg={bg?.data}
+          index={i}
+          pause={() => voice.current?.pause()}
+          save={save}
+        />
+        <CaptionDesign
+          rows={rows}
+          index={i}
+          mix={mix}
+          t={t}
+          pause={() => voice.current?.pause()}
+          apply={save}
+        />
+        <WeatherPanel
+          rows={rows}
+          index={i}
+          ratio={b.ratio}
+          layers={mix.weather}
+          pause={() => voice.current?.pause()}
+          apply={(weather) => change({ weather })}
+        />
+        <SceneTransitions
+          rows={rows}
+          settings={mix.transitions}
+          index={i}
+          pause={() => voice.current?.pause()}
+          apply={(transitions, preview) => {
+            change({ transitions });
+            if (preview !== undefined) {
+              seek(preview);
+              voice.current
+                ?.play()
+                .catch(() => warn("재생 버튼을 눌러 주세요."));
+            }
+          }}
+        />
+        <EffectDirector
+          p={p}
+          rows={rows}
+          mix={mix}
+          save={save}
+          lock={lock}
+          pause={() => voice.current?.pause()}
+        />
+        <button onClick={() => go(5)}>
+          미디어 제작{missing.length ? " · 확인 " + missing.length : ""}
+        </button>
+      </div>
+      {error && (
+        <div role="alert" className="alert">
+          {error}
+        </div>
+      )}
+      <div className="tlLayout">
+        <div className="tlPanel editSurface">
+          <div
+            ref={monitor}
+            onPointerMove={wake}
+            onFocusCapture={wake}
+            className={"tlMonitor" + (large ? " largeView" : "")}
+            onDoubleClick={fullscreen}
+          >
+            <div
+              className="tlStage"
+              style={{
+                aspectRatio: w + "/" + h,
+                width: "min(100%, " + (100 * w) / h + "cqh)",
+              }}
+            >
+              {a?.kind === "video" ? (
+                <video
+                  muted
+                  playsInline
+                  key={a.id}
+                  ref={video}
+                  preload="auto"
+                  loop={row.cut.mode === "loop"}
+                  onSeeked={align}
+                  onLoadedMetadata={align}
+                  onError={() =>
+                    warn("영상 재생 불가 · 미디어 제작에서 파일을 확인하세요.")
+                  }
+                  src={a.data}
+                  style={{ objectFit: row.cut.fit }}
+                />
+              ) : a ? (
+                <img
+                  src={a.data}
+                  alt={row.title}
+                  style={{
+                    objectFit: row.cut.fit,
+                    transform: motion(row.cut.move, local / duration, row.cut),
+                    filter: atmosphere(row.cut, local / duration),
+                  }}
+                />
+              ) : (
+                <div className="tlBlank">
+                  {row.id} · {row.title}
+                  <small>미디어 없음</small>
+                </div>
+              )}
+              {a && mix.weather?.[row.key] && (
+                <WeatherLayer
+                  effect={mix.weather[row.key]}
+                  ratio={b.ratio}
+                  seconds={local}
+                  index={i}
+                />
+              )}
+              <TransitionOverlay
+                weather={mix.weather}
+                ratio={b.ratio}
+                rows={rows}
+                index={i}
+                time={time}
+                settings={mix.transitions}
+              />
+              {cue && <Caption cue={cue} mix={mix} time={time} />}
+            </div>
+            {large && (
+              <div
+                className="largeControls"
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                <button onClick={toggle}>
+                  {playing ? "일시정지" : "재생"}
+                </button>
+                <input
+                  aria-label="전체 화면 재생 위치"
+                  type="range"
+                  min={0}
+                  max={total}
+                  value={time}
+                  onChange={(e) => seek(+e.target.value)}
+                />
+                <output>
+                  {clock(time / 1000)} / {clock(t.seconds)}
+                </output>
+                <button onClick={fullscreen}>전체 화면 종료</button>
+              </div>
+            )}
+          </div>
+          <Ribbon label="미리보기" disabled={false}>
+            <div className="tlControls">
+              <button
+                aria-label="이전 장면"
+                disabled={!i}
+                onClick={() => seek(rows[i - 1].start)}
+              >
+                ◀
+              </button>
+              <button
+                className="primary"
+                disabled={!!mix.sound && !sound.url}
+                onClick={toggle}
+              >
+                {playing ? "Ⅱ 일시정지" : "▶ 재생"}
+              </button>
+              <button
+                aria-label="다음 장면"
+                disabled={i === rows.length - 1}
+                onClick={() => seek(rows[i + 1].start)}
+              >
+                ▶
+              </button>
+              <output>
+                {clock(time / 1000)} / {clock(t.seconds)}
+              </output>
+              <button onClick={() => seek(0)}>처음으로</button>
+            </div>
+          </Ribbon>
+          <Ribbon
+            disabled={a?.kind !== "image"}
+            label={
+              row.id +
+              (a?.kind === "image"
+                ? " · 이미지 연출"
+                : " · 이미지 장면에서 사용")
+            }
+          >
+            <div className="photoTools">
+              <select
+                value={row.cut.move}
+                aria-label="사진 효과"
+                title="카메라 움직임"
+                onChange={(e) => cut({ move: e.target.value as Cut["move"] })}
+              >
+                {[...new Set(Object.values(paths).map((p) => p.group))].map(
+                  (group) => (
+                    <optgroup key={group} label={group}>
+                      {Object.entries(paths)
+                        .filter(([, p]) => p.group === group)
+                        .map(([k, p]) => (
+                          <option key={k} value={k}>
+                            {p.label}
+                          </option>
+                        ))}
+                    </optgroup>
+                  ),
+                )}
+              </select>
+              <select
+                aria-label="빛과 초점"
+                title="빛과 초점"
+                value={row.cut.tone ?? "none"}
+                onChange={(e) => cut({ tone: e.target.value as Cut["tone"] })}
+              >
+                {Object.entries(tones).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="속도 변화"
+                title="속도 변화"
+                value={row.cut.curve ?? "linear"}
+                onChange={(e) => cut({ curve: e.target.value as Cut["curve"] })}
+              >
+                {Object.entries(curves).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+              <label>
+                강도{" "}
+                <input
+                  aria-label="효과 강도"
+                  type="range"
+                  min={25}
+                  max={150}
+                  step={5}
+                  value={row.cut.strength ?? 100}
+                  onChange={(e) => cut({ strength: +e.target.value })}
+                />
+                {row.cut.strength ?? 100}%
+              </label>
+              <button
+                onClick={() =>
+                  cut({
+                    move: "still",
+                    tone: "none",
+                    curve: "linear",
+                    strength: 100,
+                  })
+                }
+              >
+                효과 초기화
+              </button>
+            </div>
+          </Ribbon>
+          <input
+            aria-label="낭송 재생 위치"
+            type="range"
+            min={0}
+            max={total}
+            value={time}
+            onChange={(e) => seek(+e.target.value)}
+          />
+          <div className="trackBar">
+            <button
+              title="Ctrl+Z"
+              disabled={!past.current.length}
+              onClick={() => history(false)}
+            >
+              ↶ 실행 취소
+            </button>
+            <button
+              title="Ctrl+Y"
+              disabled={!future.current.length}
+              onClick={() => history(true)}
+            >
+              ↷ 다시 실행
+            </button>
+            <button aria-pressed={loop} onClick={repeatScene}>
+              {loop ? row.id + " 반복 중" : "장면 반복"}
+            </button>
+            <button onClick={fullscreen}>전체 화면</button>
+            <div className="grow" />
+            <small>
+              {mix.sound && !sound.url
+                ? "음향 준비 중"
+                : "경계 드래그 · ♪ 미리듣기"}
+            </small>
+            <button
+              aria-label="시간축 축소"
+              disabled={zoom <= 1}
+              onClick={() => scale(zoom / 2)}
+            >
+              −
+            </button>
+            <output>{zoom * 100}%</output>
+            <button
+              aria-label="시간축 확대"
+              disabled={zoom >= 16}
+              onClick={() => scale(zoom * 2)}
+            >
+              ＋
+            </button>
+            <button onClick={() => scale(1)}>맞춤</button>
+          </div>
+          <TrackEditor
+            rows={rows}
+            mix={mix}
+            t={t}
+            time={time}
+            total={total}
+            active={i}
+            seek={seek}
+            pause={() => voice.current?.pause()}
+            move={(r, start) => {
+              voice.current?.pause();
+              save({
+                ...mix,
+                cuts: { ...mix.cuts, [r.key]: { ...r.cut, start } },
+              });
+              seek(start);
+            }}
+            zoom={zoom}
+            mute={mute}
+            silence={(n) => {
+              voice.current?.pause();
+              silence(n);
+            }}
+            bg={bg?.name}
+            length={length}
+          />
+        </div>
+        <div className="tlPanel tlTools">
+          <h2>
+            {row.id}　{row.title}
+          </h2>
+          <small>
+            {clock(row.start / 1000)} – {clock(row.end / 1000)} ·{" "}
+            {duration.toFixed(2)}초
+          </small>
+          {a?.kind === "image" && (
+            <p className="effectSummary">
+              {moves[row.cut.move]} · {tones[row.cut.tone ?? "none"]} ·{" "}
+              {row.cut.strength ?? 100}%
+            </p>
+          )}
+          {mix.weather?.[row.key] && (
+            <p className="effectSummary">
+              환경 · {weatherNames[mix.weather[row.key].kind]}
+            </p>
+          )}
+          {row.note && <p className="alert">{row.note}</p>}
+          {i > 0 && (
+            <>
+              <div className="tlShift">
+                <span>화면 시작</span>
+                {[-100, 100].map((d) => (
+                  <button
+                    key={d}
+                    disabled={
+                      playing ||
+                      (d < 0 ? row.start <= row.min : row.start >= row.max)
+                    }
+                    onClick={() => {
+                      const start = Math.max(
+                        row.min,
+                        Math.min(row.max, row.start + d),
+                      );
+                      cut({ start });
+                      seek(start);
+                    }}
+                  >
+                    {d < 0 ? "−" : "+"}0.1초
+                  </button>
+                ))}
+              </div>
+              <small>일시정지 후 조절하세요. 낭송과 자막은 유지됩니다.</small>
+            </>
+          )}
+          {a && (
+            <label>
+              화면 맞춤
+              <select
+                value={row.cut.fit}
+                onChange={(e) => cut({ fit: e.target.value as Cut["fit"] })}
+              >
+                <option value="cover">화면 채우기</option>
+                <option value="contain">전체 보기</option>
+              </select>
+            </label>
+          )}
+          {frame && a && (
+            <>
+              <label>
+                영상 길이
+                <select
+                  value={row.cut.mode}
+                  onChange={(e) => cut({ mode: e.target.value as Cut["mode"] })}
+                >
+                  {Object.entries(modes).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <small>
+                원본 {a.seconds.toFixed(2)}초 · {frame.rate.toFixed(2)}배속 ·
+                무음{" "}
+                {row.cut.mode !== "loop" &&
+                  (a.seconds / frame.rate < duration
+                    ? "· 끝 화면 유지"
+                    : a.seconds / frame.rate > duration + 0.001
+                      ? "· 뒷부분 자르기"
+                      : "")}
+              </small>
+            </>
+          )}
+          <button
+            disabled={playing}
+            onClick={() => {
+              const cuts = { ...mix.cuts };
+              delete cuts[row.key];
+              change({ cuts });
+              seek(b.scenes[i].startMs);
+            }}
+          >
+            이 장면 설정 초기화
+          </button>
+          <h3>전체 자막</h3>
+          <label>
+            위치
+            <select
+              value={mix.position}
+              onChange={(e) =>
+                change({ position: e.target.value as Mix["position"] })
+              }
+            >
+              {Object.entries(positions).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            크기
+            <input
+              type="range"
+              min="3"
+              max="9"
+              step=".25"
+              value={mix.size}
+              onChange={(e) => change({ size: +e.target.value })}
+            />
+          </label>
+          <div className="tlShift">
+            <label>
+              글자색
+              <input
+                type="color"
+                value={mix.color}
+                onChange={(e) => change({ color: e.target.value })}
+              />
+            </label>
+            <label>
+              배경
+              <input
+                type="checkbox"
+                checked={mix.box}
+                onChange={(e) => change({ box: e.target.checked })}
+              />
+            </label>
+          </div>
+          <h3>배경음악</h3>
+          {bg ? (
+            <>
+              <small>
+                {bg.name} · {length.toFixed(1)}초
+              </small>
+              {(["volume", "fadeIn", "fadeOut"] as const).map((k, j) => (
+                <label key={k}>
+                  {["음량", "페이드 인", "페이드 아웃"][j]} {mix[k]}
+                  {j ? "초" : "%"}
+                  <input
+                    aria-label={["음량", "페이드 인", "페이드 아웃"][j]}
+                    type="range"
+                    min="0"
+                    max={j ? 30 : 100}
+                    step={j ? 0.5 : 1}
+                    value={mix[k]}
+                    onChange={(e) => change({ [k]: +e.target.value })}
+                  />
+                </label>
+              ))}
+              <label>
+                짧은 음악 반복
+                <input
+                  type="checkbox"
+                  checked={mix.repeat}
+                  onChange={(e) => change({ repeat: e.target.checked })}
+                />
+              </label>
+            </>
+          ) : (
+            <button onClick={() => go(5)}>미디어 제작에서 BGM 등록</button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

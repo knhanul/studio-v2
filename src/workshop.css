@@ -1,0 +1,329 @@
+.workHome {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 13px;
+  padding: 18px clamp(12px, 3vw, 46px) 12px;
+}
+.workTools,
+.workFilters,
+.workTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.workTools h1 {
+  font-size: 22px;
+  margin: 0;
+}
+.workTools > span {
+  color: #55718e;
+  margin-right: 14px;
+}
+.workFilters {
+  gap: 4px;
+}
+#root .workTools input {
+  width: clamp(190px, 23vw, 320px);
+  margin: 0 0 0 auto;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+#root .workFilters button {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #405976;
+}
+#root .workFilters button[aria-pressed="true"] {
+  background: white;
+  color: #1c53ad;
+  border-color: #bdcde4;
+  font-weight: 700;
+}
+.workBody {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  gap: 16px;
+}
+.workList,
+.workDetail {
+  background: white;
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid #d4dfeb;
+  border-radius: 9px;
+}
+.workList {
+  flex: 1;
+}
+.workDetail {
+  display: flex;
+  flex-direction: column;
+  width: clamp(280px, 27vw, 385px);
+  overflow: hidden;
+}
+.workColumns,
+#root .workRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  padding: 14px 17px;
+  width: 100%;
+  background: white;
+  border: 0;
+  border-left: 4px solid transparent;
+  border-bottom: 1px solid #e1e9f1;
+  border-radius: 0;
+  color: var(--ink);
+  white-space: normal;
+}
+.workColumns {
+  background: #f7f9fc;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  font-size: 12px;
+  color: #526582;
+  padding-block: 11px;
+}
+#root .workRow[aria-pressed="true"] {
+  background: #edf4ff;
+  border-left-color: #215aba;
+}
+.workTitle img,
+.workTitle .workCover {
+  width: clamp(80px, 8vw, 132px);
+  aspect-ratio: 16/9;
+  object-fit: cover;
+  flex: none;
+  border-radius: 5px;
+}
+.workCover {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(140deg, #213e75, #467fb4);
+  color: white;
+  font: 24px serif;
+}
+.workRow strong,
+.workRow small,
+.workTitle > div {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.workTitle strong {
+  font-size: 15px;
+}
+#root .workHome small {
+  display: block;
+  color: #536e89;
+  font-size: 12px;
+  margin-top: 5px;
+}
+#root .workHome .warning,
+.workError {
+  color: #984013;
+}
+.workRow progress {
+  display: block;
+  width: 92%;
+  height: 6px;
+  margin: 6px 0;
+  accent-color: #26766a;
+}
+.workInfo {
+  padding: 16px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.heroCover {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16/9;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.workInfo .workCover {
+  display: grid;
+  font-size: 40px;
+}
+#root .workInfo h2 {
+  font-size: 19px;
+  margin: 14px 0 4px;
+  overflow-wrap: anywhere;
+}
+.workInfo h3 {
+  font-size: 14px;
+  margin: 18px 0 3px;
+}
+.workSteps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  font-size: 12px;
+  margin: 15px 0;
+  color: #6a7b8b;
+}
+.workSteps .complete {
+  color: #086757;
+  font-weight: 600;
+}
+.workNote {
+  background: #eff5fe;
+  padding: 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #194a85;
+  line-height: 1.7;
+}
+#root .workNote button {
+  display: block;
+  background: none;
+  border: 0;
+  color: #194fa2;
+  padding: 4px 0 0;
+}
+#root .workPoint {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  justify-content: space-between;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.workActions {
+  padding: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  border-top: 1px solid #d4dfeb;
+}
+#root .workActions .primary {
+  grid-column: 1/-1;
+  padding: 11px;
+}
+.workFoot {
+  font-size: 12px;
+  color: #546b80;
+}
+.emptyWorks {
+  text-align: center;
+  padding: 12vh 12px;
+}
+.emptyWorks strong {
+  font-size: 19px;
+}
+@media (max-width: 1080px) {
+  .workColumns,
+  #root .workRow {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+    padding: 12px 8px;
+    gap: 8px;
+  }
+  .workHome {
+    padding: 12px;
+  }
+  .workTitle {
+    gap: 6px;
+  }
+  .workBody {
+    gap: 9px;
+  }
+}
+@media (max-width: 880px) {
+  .workTools {
+    flex-wrap: wrap;
+  }
+  .workColumns,
+  #root .workRow {
+    grid-template-columns: 1fr;
+  }
+  .workColumns b:not(:first-child) {
+    display: none;
+  }
+  .workFilters {
+    order: 3;
+    width: 100%;
+    overflow: auto;
+  }
+  .workFilters button {
+    white-space: nowrap;
+  }
+}
+@media (max-width: 620px) {
+  .workBody {
+    flex-direction: column;
+  }
+  .workList {
+    min-height: 100px;
+  }
+  .workDetail {
+    width: 100%;
+    height: 60%;
+  }
+  .workFoot {
+    display: none;
+  }
+  .workHome {
+    gap: 7px;
+  }
+  .workTitle img,
+  .workTitle .workCover {
+    width: 64px;
+  }
+  .workActions {
+    padding: 6px;
+  }
+  .workTools > span {
+    display: none;
+  }
+}
+#root dialog.versionBox {
+  width: min(420px, 92vw);
+  margin: auto;
+  border: 1px solid #bdd2e7;
+  border-radius: 10px;
+  padding: 24px;
+  color: #173353;
+  box-shadow: 0 12px 60px #11324d4d;
+}
+.versionBox::backdrop {
+  background: #182d4c66;
+}
+#root .versionBox label {
+  display: block;
+  padding: 0;
+}
+.versionBox input {
+  display: block;
+  width: 100%;
+  margin: 7px 0 14px;
+}
+.versionBox form > div {
+  display: flex;
+  justify-content: end;
+  gap: 6px;
+}
+#root .workTitle .workCover {
+  display: grid;
+}
+@media (max-width: 760px) {
+  #root header > button,
+  #root header > label {
+    padding: 4px 5px;
+    font-size: 11px;
+  }
+  #root header {
+    gap: 4px;
+    overflow-x: auto;
+  }
+}

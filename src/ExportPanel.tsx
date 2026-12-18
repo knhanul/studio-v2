@@ -1,0 +1,285 @@
+import { faces, motions } from "./lettering.ts";
+import { Ribbon } from "./Ribbon";
+import { useMemo, useState } from "react";
+import { type Project, clock } from "./model";
+import { selected } from "./media";
+import { compact, plan, type Options, type Request } from "./exportPlan";
+declare global {
+  interface Window {
+    nuniExport?: {
+      run: (
+        req: Request,
+        progress: (n: number, label: string) => void,
+      ) => Promise<string>;
+      cancel: () => void;
+    };
+  }
+}
+type Props = {
+  onRendered: () => void;
+  p: Project;
+  go: (n: number) => void;
+  lock: (v: boolean) => void;
+  selectTake: (n: number) => void;
+  download: (s: string, d: Blob) => void;
+};
+export function ExportPanel({
+  onRendered,
+  p,
+  go,
+  lock,
+  selectTake,
+  download,
+}: Props) {
+  const t = p.takes[p.active],
+    bridge = window.nuniExport;
+  const [options, set] = useState<Options>({
+    size: 1080,
+    captions:
+      !t.omitCaptions &&
+      t.mix?.position !== "off" &&
+      t.cues.some((c) => c.text.trim()),
+    music:
+      !!t.mix?.sound ||
+      !!(
+        t.media?.includeMusic &&
+        selected(t.media, "BGM") &&
+        (t.mix?.volume ?? 15) > 0
+      ),
+  });
+  const [busy, work] = useState(false),
+    [percent, progress] = useState(0),
+    [message, say] = useState("");
+  const request = useMemo(
+    () => ({ project: compact(p), options }),
+    [p, options],
+  );
+  const check = useMemo(() => {
+    try {
+      return { data: plan(request) };
+    } catch (e) {
+      return { error: (e as Error).message };
+    }
+  }, [request]);
+  const info = check.data;
+  function update(x: Partial<Options>) {
+    set({ ...options, ...x });
+    progress(0);
+    say("");
+  }
+  function save() {
+    try {
+      download(
+        (p.title || "NUNI") + ".render.json",
+        new Blob([JSON.stringify(request)], { type: "application/json" }),
+      );
+      say(
+        "출력 설정 파일 저장 · MP4는 리본의 MP4 저장 또는 Export-MP4.cmd로 만드세요.",
+      );
+    } catch {
+      say("출력용 파일을 저장할 공간을 확인하세요.");
+    }
+  }
+  async function run() {
+    if (!bridge || busy || !info) return;
+    work(true);
+    lock(true);
+    progress(0);
+    say("새 MP4 파일의 저장 위치를 선택하세요.");
+    try {
+      const dest = await bridge.run(request, (n, label) => {
+        progress(n);
+        say(label);
+      });
+      if (dest) {
+        onRendered();
+        progress(100);
+        say("저장 완료 · " + dest);
+      } else {
+        progress(0);
+        say("출력을 취소했습니다.");
+      }
+    } catch (e) {
+      progress(0);
+      say(String(e));
+    } finally {
+      work(false);
+      lock(false);
+    }
+  }
+  return (
+    <div className="exportView">
+      <div className="storyBar">
+        <div>
+          <strong>EXPORT</strong>
+          <h2>
+            {p.title || "제목 없는 작품"} · {clock(t.seconds)}
+          </h2>
+        </div>
+        <select
+          disabled={busy}
+          aria-label="출력 테이크"
+          value={p.active}
+          onChange={(e) => selectTake(+e.target.value)}
+        >
+          {p.takes.map((x, i) => (
+            <option key={i} value={i}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+        <button disabled={busy} onClick={() => go(6)}>
+          타임라인 확인
+        </button>
+      </div>
+      <div className="outColumns">
+        <fieldset disabled={busy}>
+          <h2>MP4 설정</h2>
+          <p>낭송 원본 · {t.board?.ratio} · 30 fps</p>
+          <div className="outSizes">
+            {([1080, 2160] as const).map((n) => (
+              <button
+                key={n}
+                className={options.size === n ? "active" : ""}
+                aria-pressed={options.size === n}
+                onClick={() => update({ size: n })}
+              >
+                {n === 1080 ? "FHD" : "4K"}
+                <small>{n}p</small>
+              </button>
+            ))}
+          </div>
+          <label>
+            <input
+              type="checkbox"
+              checked={options.captions}
+              onChange={(e) => update({ captions: e.target.checked })}
+            />
+            자막을 화면에 삽입
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={options.music}
+              onChange={(e) => update({ music: e.target.checked })}
+            />
+            {t.mix?.sound ? "배경음악 및 환경음 포함" : "배경음악 포함"}
+          </label>
+          <p>
+            동영상 원음은 제외합니다. 배경음악의 음량과 페이드는 타임라인 설정을
+            따릅니다.
+          </p>
+          <small>H.264 · AAC 스테레오 · 48 kHz</small>
+        </fieldset>
+        <div className="outStatus">
+          {info ? (
+            <>
+              <h2>
+                {info.width} × {info.height}　·　{info.clips.length}개 장면
+              </h2>
+              <div className="outStrip">
+                {info.clips.map((c) => (
+                  <span key={c.id} style={{ flex: c.count }} title={c.title}>
+                    {c.id}
+                  </span>
+                ))}
+              </div>
+              <p>
+                {options.captions
+                  ? "자막 " + t.cues.filter((c) => c.text.trim()).length + "개"
+                  : "자막 제외"}
+                　·　
+                {info.mix.sound && options.music
+                  ? "낭송 우선 · 배경 감쇠 " + info.mix.sound.duck + "%"
+                  : info.music
+                    ? "BGM " + info.mix.volume + "%"
+                    : "낭송만 사용"}
+              </p>
+              {options.captions && info.mix.lettering && (
+                <p>
+                  자막 디자인 · {faces[info.mix.lettering.face]} · 등장{" "}
+                  {motions[info.mix.lettering.enter]} · 퇴장{" "}
+                  {motions[info.mix.lettering.exit]}
+                </p>
+              )}
+              {info.mix.weather && (
+                <p>
+                  환경 효과{" "}
+                  {info.clips.filter((r) => info.mix.weather?.[r.key]).length}개
+                  장면
+                </p>
+              )}
+              {info.mix.transitions && (
+                <p>
+                  장면 전환{" "}
+                  {
+                    info.clips.filter(
+                      (r, i) =>
+                        i &&
+                        info.mix.transitions?.entries[r.key] &&
+                        info.mix.transitions.entries[r.key].kind !== "cut",
+                    ).length
+                  }
+                  곳 · 시작 {(info.mix.transitions.intro / 1000).toFixed(1)}초 ·
+                  끝 {(info.mix.transitions.outro / 1000).toFixed(1)}초
+                </p>
+              )}
+              {t.cues.some((c) => c.review) && options.captions && (
+                <p className="alert">
+                  검토 표시가 있는 자막이 있습니다. 출력 전 확인하세요.
+                </p>
+              )}
+              <progress max="100" value={percent} />
+              <div role="status">
+                {percent}%　{message || "출력 준비 완료"}
+              </div>
+              <Ribbon label="출력" disabled={false}>
+                {busy ? (
+                  <button
+                    onClick={() => {
+                      bridge?.cancel();
+                      say("취소 중입니다.");
+                    }}
+                  >
+                    출력 취소
+                  </button>
+                ) : (
+                  <>
+                    {bridge && (
+                      <button className="primary" onClick={run}>
+                        MP4 저장
+                      </button>
+                    )}
+                    <button className={bridge ? "" : "primary"} onClick={save}>
+                      출력용 파일 저장 ↓
+                    </button>
+                  </>
+                )}
+              </Ribbon>
+              <p>
+                {bridge
+                  ? "새 파일명을 선택하세요. 기존 파일은 덮어쓰지 않습니다."
+                  : "HTML에서는 출력용 파일을 저장한 뒤 전체 소스의 Export-MP4.cmd로 변환하세요."}{" "}
+                Node.js 24와 FFmpeg가 필요합니다.
+              </p>
+              <small>
+                출력용 파일에는 선택한 테이크의 음성과 미디어가 포함됩니다. 이전
+                버전까지 보관하려면 작품 백업을 사용하세요.
+              </small>
+            </>
+          ) : (
+            <>
+              <h2>출력 전 확인</h2>
+              <p className="alert">{check.error}</p>
+              <div className="transport">
+                <button onClick={() => go(3)}>자막 맞추기</button>
+                <button onClick={() => go(4)}>스토리보드</button>
+                <button onClick={() => go(5)}>미디어 제작</button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

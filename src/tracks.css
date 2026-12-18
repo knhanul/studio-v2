@@ -1,0 +1,303 @@
+#root .tlLayout > .editSurface {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  min-height: 0;
+  overflow: hidden;
+}
+#root .editSurface .tlMonitor {
+  container-type: size;
+  grid-template-rows: 100%;
+  flex: 1;
+  position: relative;
+  background: #e7edf6;
+  min-height: 60px;
+}
+#root .editSurface > input[type="range"] {
+  margin: 0;
+  height: 13px;
+  padding: 0;
+  min-height: 0;
+}
+.trackBar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+#root .trackBar button,
+#root .largeControls button {
+  font-size: 12px;
+  padding: 5px 8px;
+  width: auto;
+  min-height: 27px;
+  white-space: nowrap;
+}
+#root .trackBar button[aria-pressed="true"] {
+  background: #194eaa;
+  color: white;
+}
+.trackBar output {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  min-width: 36px;
+  text-align: center;
+}
+.trackBar .grow {
+  flex: 1;
+}
+#root .trackBar small {
+  color: #476387;
+  font-size: 12px;
+}
+.laneGrid {
+  display: grid;
+  grid-template-columns: 65px minmax(0, 1fr);
+  gap: 5px;
+  --shot: 48px;
+  --lane: 24px;
+  --wave: 33px;
+  flex: none;
+}
+.laneLabels {
+  display: grid;
+  grid-template-rows: var(--shot) var(--lane) var(--wave) var(--lane) var(
+      --lane
+    );
+  font-size: 12px;
+}
+.laneLabels b,
+#root .laneLabels button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 0;
+  border-bottom: 1px solid white;
+  padding: 0 6px;
+  background: #edf2f9;
+  color: #354a66;
+  font-size: 12px;
+  min-height: 0;
+  border-radius: 3px;
+  width: 100%;
+}
+#root .laneLabels button.silenced {
+  color: #a64337;
+  background: #fff0ea;
+}
+#root .laneLabels button:hover {
+  box-shadow: inset 0 0 0 1px #5675b7;
+}
+.laneLabels span {
+  color: #2160a9;
+}
+#root .laneGrid .tlScroll {
+  padding: 0;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+#root .tlTracks .tlShots button {
+  height: var(--shot);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  flex: none;
+}
+#root .tlTracks .tlShots button.chosen {
+  background: #2858ad;
+  color: white;
+}
+#root .tlShots :is(img, video) {
+  height: 100%;
+  width: clamp(32px, 45%, 88px);
+  object-fit: cover;
+  border-radius: 3px;
+  pointer-events: none;
+}
+.tlShots span {
+  display: grid;
+  gap: 1px;
+  line-height: 1.2;
+}
+#root .tlShots small {
+  font-size: 11px;
+  color: inherit;
+}
+#root .tlTracks :is(.tlCues, .tlCues button, .bedRow button) {
+  height: var(--lane);
+  min-height: 0;
+  font-size: 12px;
+}
+#root .tlTracks :is(.tlAudio, .tlWave) {
+  height: var(--wave);
+  min-height: 0;
+}
+.bedRow {
+  display: flex;
+}
+#root .bedRow button {
+  flex: none;
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: left;
+  background: #fff0cf;
+  color: #85510c;
+  padding: 1px 7px;
+  border: 1px solid white;
+  border-radius: 4px;
+}
+#root .envRow button {
+  background: #d7eff9;
+  color: #145e78;
+}
+#root .bedRow button.unused {
+  background: #edf1f7;
+  color: #657792;
+}
+.cutGrip {
+  position: absolute;
+  top: 0;
+  height: var(--shot);
+  width: 14px;
+  transform: translateX(-50%);
+  cursor: ew-resize;
+  touch-action: none;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+}
+.cutGrip:before {
+  content: "";
+  background: white;
+  border: 1px solid #486ca4;
+  border-radius: 4px;
+  width: 6px;
+  height: 58%;
+  box-shadow: 0 1px 3px #102b5866;
+}
+.cutGrip:hover:before,
+.cutGrip:focus:before {
+  background: #ffcf6d;
+}
+.cutGrip output {
+  position: absolute;
+  top: 100%;
+  white-space: nowrap;
+  padding: 4px;
+  background: #152b52;
+  color: white;
+  border-radius: 4px;
+  font-size: 12px;
+}
+#root .editSurface .tlMonitor:fullscreen,
+#root .editSurface .tlMonitor.largeView {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  background: #10131a;
+  z-index: 9999;
+  border-radius: 0;
+}
+.largeControls {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #101a31de;
+  color: white;
+  padding: 8px;
+  border-radius: 8px;
+  width: min(80%, 840px);
+  z-index: 5;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#root .largeControls input {
+  flex: 1;
+  min-width: 32px;
+}
+@media (max-width: 1260px) {
+  #root .trackBar small {
+    display: none;
+  }
+}
+@media (max-height: 730px) {
+  .laneGrid {
+    --shot: 40px;
+    --lane: 21px;
+    --wave: 26px;
+  }
+  #root .editSurface.tlPanel {
+    gap: 4px;
+    padding: 7px;
+  }
+}
+@media (max-width: 760px) {
+  #root .editSurface .tlMonitor {
+    flex: none;
+    height: 32vh;
+  }
+  .laneGrid {
+    grid-template-columns: 59px minmax(0, 1fr);
+  }
+  .largeControls {
+    width: 98%;
+  }
+  .largeControls output {
+    display: none;
+  }
+}
+#root .tlMonitor.quietView {
+  cursor: none;
+}
+.quietView .largeControls:not(:hover) {
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.laneLabels {
+  grid-template-rows: 20px var(--shot) var(--lane) var(--wave) var(--lane) var(
+      --lane
+    );
+}
+#root .timeRuler {
+  position: relative;
+  display: block;
+  height: 20px;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  background: #edf2f9;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: #445978;
+}
+#root .timeRuler span {
+  position: absolute;
+  bottom: 2px;
+  padding-left: 5px;
+  white-space: nowrap;
+  line-height: 14px;
+  border-left: 1px solid #889ebb;
+}
+.cutGrip {
+  top: 20px;
+}
+#root .tlTracks .tlShots button {
+  padding: 3px 6px;
+}
+#root .laneGrid .tlTracks .tlShots button.chosen small {
+  color: white;
+}

@@ -1,0 +1,9 @@
+{
+  "name": "com.nuni.studio.gemini",
+  "description": "NUNI Studio Gemini Native Messaging Host",
+  "path": "PLACEHOLDER_HOST_PATH",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://boimnemedbachjhcnjeogdphpemdijoi/"
+  ]
+}

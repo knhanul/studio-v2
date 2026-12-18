@@ -1,0 +1,764 @@
+:root {
+  font-family: "Segoe UI", "Malgun Gothic", sans-serif;
+  --blue: #215aba;
+  --edge: #d8e0eb;
+  --ink: #172c46;
+  --muted: #58708f;
+  --panel: #fff;
+  --gap: 9px;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+body {
+  background: #edf1f6;
+  color: var(--ink);
+  font:
+    14px/1.45 "Segoe UI",
+    "Malgun Gothic",
+    sans-serif;
+  letter-spacing: -0.025em;
+}
+#root {
+  display: grid;
+  grid-template-rows: 46px minmax(0, 1fr);
+}
+#root button,
+#root label,
+#root select {
+  font-size: 13px;
+  line-height: 18px;
+  padding: 6px 10px;
+  border-radius: 5px;
+  font-weight: 500;
+}
+#root button:not(:disabled):hover,
+#root label:hover {
+  filter: brightness(0.955);
+}
+#root button:focus-visible {
+  outline: 2px solid #488cef;
+  outline-offset: -2px;
+}
+#root button.primary {
+  background: var(--blue);
+  font-weight: 600;
+}
+#root button.play {
+  height: 34px;
+  width: 34px;
+  border-radius: 50%;
+  padding: 0;
+}
+#root h2 {
+  font-size: 16px;
+}
+#root p {
+  margin: 9px 0 12px;
+  line-height: 1.65;
+}
+#root hr {
+  margin: 14px 0;
+}
+#root header {
+  padding: 0 14px;
+  gap: 9px;
+  background: #153d75;
+  color: white;
+  min-width: 0;
+  border: 0;
+  flex-wrap: nowrap;
+}
+#root header b {
+  font-size: 17px;
+  white-space: nowrap;
+}
+#root header i {
+  background: white;
+  color: #2256a2;
+  font: 700 24px/27px Arial;
+  width: 28px;
+  border-radius: 7px;
+}
+#root header small {
+  color: #d7e5ff;
+  font-size: 12px;
+  white-space: nowrap;
+  margin: 0 3px;
+}
+#root header > button,
+#root header > label {
+  padding: 5px 11px;
+  background: #ffffff12;
+  border: 1px solid #ffffff38;
+  white-space: nowrap;
+}
+#root header > button.dark {
+  color: #143b71;
+  background: #fff;
+  font-weight: 600;
+}
+#root header > .spacer {
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+  min-width: 0;
+}
+#root dialog {
+  color: var(--ink);
+  border-radius: 10px;
+  max-height: 92dvh;
+}
+#root dialog small {
+  color: var(--muted);
+  white-space: normal;
+}
+#root main {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 52px;
+  min-height: 0;
+  margin: 0;
+}
+.rail {
+  background: #f8fafd;
+  border-right: 1px solid var(--edge);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#root .fold {
+  background: none;
+  border: none;
+  border-radius: 0;
+  color: var(--muted);
+  height: 42px;
+  text-align: left;
+  padding-left: 18px;
+}
+.fold span {
+  margin-left: 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+#root nav {
+  align-items: stretch;
+  flex-flow: column nowrap;
+  padding: 0 7px 6px;
+  gap: 3px;
+  min-height: 0;
+  overflow: auto;
+}
+#root nav button {
+  min-height: 35px;
+  height: clamp(38px, 7.5dvh, 62px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  text-align: left;
+  color: #324967;
+  border: 1px solid transparent;
+  position: relative;
+}
+#root nav button.on {
+  background: #e1edff;
+  border-color: #d3e3f9;
+  color: #124da9;
+  box-shadow: inset 3px 0 #2767cb;
+  font-weight: 700;
+}
+#root nav button:not(.on):not(:disabled):hover {
+  background: #edf2f9;
+}
+#root nav em {
+  display: grid;
+  place-items: center;
+  background: #e9eef6;
+  border-radius: 6px;
+  font:
+    600 12px/25px "Segoe UI",
+    sans-serif;
+  width: 26px;
+  flex: none;
+  margin: 0;
+  color: #48617d;
+}
+#root nav .finished {
+  color: #0f785f;
+  background: #daf3ec;
+}
+#root nav .on em {
+  background: var(--blue);
+  color: white;
+}
+nav small {
+  display: block;
+  color: #647996;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 400;
+}
+nav b {
+  margin-left: auto;
+  color: #13806b;
+}
+#root main.compact {
+  grid-template-columns: 54px minmax(0, 1fr);
+}
+.compact .rail :is(span, b) {
+  display: none;
+}
+#root .compact nav button {
+  justify-content: center;
+  padding: 2px;
+}
+.desk {
+  display: flex;
+  flex-flow: column nowrap;
+  min-width: 0;
+  min-height: 0;
+  gap: var(--gap);
+  padding: 0 var(--gap) var(--gap);
+}
+.ribbon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 6px 9px;
+  margin: 0 calc(-1 * var(--gap));
+  background: white;
+  border-bottom: 1px solid var(--edge);
+  min-height: 65px;
+}
+.ribbonTitle {
+  padding: 0 16px 0 8px;
+  min-width: 110px;
+}
+.ribbonTitle strong {
+  font:
+    600 10px/16px "Segoe UI",
+    sans-serif;
+  letter-spacing: 0.09em;
+  color: #2e64ad;
+}
+.commands,
+.toolGroup > div,
+.commands .transport,
+.commands .compare,
+.commands .modes,
+.commands .tlControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+}
+.commands {
+  min-width: 0;
+  gap: 6px;
+}
+#root .toolGroup {
+  margin: 0;
+  min-width: 0;
+  padding: 0 5px 0 11px;
+  border: none;
+  border-left: 1px solid #dde3ee;
+}
+#root .toolGroup :is(button, label, select) {
+  width: auto;
+  margin: 0;
+  white-space: nowrap;
+  padding: 6px 10px;
+  flex: none;
+}
+#root .toolGroup small {
+  display: block;
+  text-align: center;
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 14px;
+  color: #657992;
+}
+#root .commands .tlControls output {
+  margin: 0 10px;
+  order: 0;
+  width: auto;
+}
+.surface {
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.surface > :is(.grid, .story, .production, .timeline, .exportView) {
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+}
+#root .grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(270px, 25vw, 360px);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--gap);
+}
+#root
+  :is(
+    section,
+    aside,
+    footer,
+    .storyBar,
+    .storyAudio,
+    .storyCols > div,
+    .tlPanel,
+    .mediaGrid fieldset,
+    .outColumns > fieldset,
+    .outStatus,
+    .mediaGate
+  ) {
+  background: white;
+  box-shadow: none;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  padding: 15px;
+  min-width: 0;
+  min-height: 0;
+  max-height: none;
+  margin: 0;
+  overflow: auto;
+}
+#root .grid > :is(section, aside) {
+  height: 100%;
+}
+#root .grid:not(.editor) section {
+  padding: 18px 24px;
+  overflow: hidden;
+}
+#root .grid:not(.editor) section > *:not(article, .body, .scroll) {
+  flex-shrink: 0;
+}
+#root .grid .title {
+  margin: 17px 0 0;
+  font-size: 26px;
+}
+#root .grid .author {
+  margin: 10px 0;
+}
+#root .grid :is(.body, article, .scroll) {
+  min-height: 0;
+  overflow: auto;
+  flex: 1;
+}
+#root .body {
+  font-size: 20px;
+  padding-top: 14px;
+}
+#root .grid aside strong {
+  display: block;
+  margin: 0 0 8px;
+  color: var(--blue);
+}
+#root .counter {
+  font-size: 27px;
+  margin: 10px 0;
+}
+#root .grid aside .row:empty {
+  display: none;
+}
+#root .preview {
+  padding: 10px;
+  margin: 10px 0;
+  max-height: 65px;
+  overflow: auto;
+}
+#root .cue {
+  padding: 3px 0;
+  grid-template-columns: 36px minmax(0, 1fr) 14% 14% 30px 30px;
+}
+#root .cue button,
+#root .cue input {
+  padding: 5px 3px;
+}
+#root .invalidCue input {
+  border-color: #e8ae87;
+  background: #fffbf4;
+}
+#root .omit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#root footer {
+  flex: none;
+  display: flex;
+  gap: 12px;
+  padding: 6px 12px;
+  overflow: visible;
+  flex-wrap: nowrap;
+}
+#root footer .wave {
+  height: 35px;
+  min-width: 30px;
+}
+.workflowBar {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: white;
+  border-top: 1px solid #ced8e6;
+  padding: 6px 14px;
+}
+.workflowBar span {
+  flex: 1;
+  font-size: 13px;
+  color: #47617e;
+  min-width: 0;
+  overflow: auto;
+  max-height: 37px;
+}
+#root .workflowBar button {
+  width: auto;
+  min-width: 120px;
+  font-weight: 600;
+  padding: 8px 15px;
+  white-space: nowrap;
+}
+#root .workflowBar .advance {
+  min-width: 155px;
+}
+#root .workflowBar .issue {
+  color: #a85415;
+  background: #fff5df;
+}
+#root .story,
+#root .production,
+#root .timeline,
+#root .exportView {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+#root .storyBar {
+  flex: none;
+  padding: 6px 12px;
+  min-height: 46px;
+  gap: 8px;
+}
+#root .storyBar > div {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-width: 90px;
+  overflow: hidden;
+}
+#root .storyBar h2 {
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#root .storyBar select {
+  width: 165px;
+  margin: 0;
+}
+#root .storyAudio {
+  flex: none;
+  padding: 8px 12px;
+}
+#root .track {
+  height: clamp(25px, 5vh, 54px);
+  margin-top: 6px;
+}
+#root .segments button {
+  padding: 3px 0;
+  font-size: 12px;
+}
+#root .storyCols,
+#root .tlLayout,
+#root .mediaGrid,
+#root .outColumns {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--gap);
+  margin: 0;
+}
+#root .storyCols {
+  grid-template-columns: 22% 23% minmax(0, 1fr);
+}
+#root .storyCols > div,
+#root .mediaGrid fieldset {
+  padding: 12px;
+}
+#root .storyCols .shotText {
+  margin: 6px 0;
+  max-height: 85px;
+  overflow: auto;
+}
+#root .story textarea {
+  min-height: 64px;
+  padding: 7px;
+  margin: 4px 0;
+}
+#root .story .boundaries {
+  margin: 4px 0;
+}
+#root .story .shotList button {
+  padding: 7px;
+}
+#root .mediaGrid {
+  grid-template-columns: clamp(175px, 18vw, 238px) minmax(0, 1fr) clamp(
+      218px,
+      22vw,
+      300px
+    );
+}
+#root .mediaGrid .artDirection {
+  grid-column: auto;
+}
+#root .jobList button {
+  padding: 6px;
+  gap: 6px;
+}
+#root .jobMeter {
+  margin: 0;
+  flex: none;
+  height: 4px;
+}
+#root .mediaNotice {
+  margin: 0 6px;
+  font-size: 13px;
+  max-height: 58px;
+  overflow: auto;
+}
+#root .production .screen,
+#root .production .screen :is(img, video) {
+  height: clamp(125px, 26vh, 390px);
+}
+#root .production .jobMain textarea {
+  min-height: 92px;
+}
+#root .tlLayout {
+  grid-template-columns: minmax(0, 1fr) clamp(255px, 24vw, 335px);
+}
+#root .tlMonitor {
+  min-height: 0;
+}
+#root .tlPanel {
+  padding: 12px;
+}
+#root .tlTracks .tlShots button,
+#root .tlCues button {
+  height: 26px;
+  padding: 3px;
+  font-size: 12px;
+}
+#root .outColumns {
+  grid-template-columns: minmax(240px, 36%) minmax(0, 1fr);
+}
+#root .outSizes button {
+  flex: 1;
+}
+#root .outColumns label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+#root .outColumns small {
+  color: #5c7088;
+}
+#root .toolGroup .transport {
+  flex-wrap: wrap;
+}
+#root .guideBottom {
+  position: sticky;
+  bottom: 0;
+  background: white;
+}
+@media (max-width: 1200px) {
+  #root .toolGroup :is(button, label) {
+    font-size: 12px;
+    padding: 5px 7px;
+  }
+  #root .ribbonTitle {
+    min-width: 93px;
+    padding: 0 8px 0 0;
+  }
+  #root .storyBar strong {
+    display: none;
+  }
+}
+@media (max-height: 700px), (max-width: 970px) {
+  :root {
+    --gap: 6px;
+  }
+  #root {
+    grid-template-rows: 40px minmax(0, 1fr);
+  }
+  #root main {
+    grid-template-rows: minmax(0, 1fr) 44px;
+  }
+  #root .ribbon {
+    min-height: 44px;
+    padding: 4px 8px;
+  }
+  #root .toolGroup small,
+  .ribbonTitle strong,
+  nav small {
+    display: none;
+  }
+  #root .storyAudio .liveScene {
+    display: none;
+  }
+  #root .grid:not(.editor) section {
+    padding: 10px;
+  }
+  #root .storyCols > div,
+  #root .mediaGrid fieldset {
+    padding: 8px;
+  }
+  #root .grid aside {
+    padding: 12px;
+  }
+  #root .workflowBar button {
+    padding: 6px 9px;
+  }
+}
+@media (max-width: 760px) {
+  #root main,
+  #root main.compact {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rail {
+    display: none;
+  }
+  #root header {
+    padding: 0 5px;
+    gap: 4px;
+  }
+  #root header > small,
+  #root header > .spacer,
+  header b span,
+  header i {
+    display: none;
+  }
+  #root header > button,
+  #root header > label {
+    font-size: 11px;
+    padding: 4px 6px;
+  }
+  #root header b {
+    font-size: 14px;
+  }
+  #root .surface {
+    overflow: auto;
+  }
+  #root .surface :is(.grid, .storyCols, .mediaGrid, .tlLayout, .outColumns) {
+    display: block;
+    height: auto;
+  }
+  #root .surface :is(.story, .production, .timeline, .exportView) {
+    height: auto;
+  }
+  #root .grid:not(.editor) > section {
+    height: 48vh;
+  }
+  #root
+    .surface
+    :is(section, aside, .tlPanel, .storyCols > div, .mediaGrid fieldset) {
+    height: auto;
+    margin-bottom: 6px;
+  }
+  #root .ribbonTitle {
+    display: none;
+  }
+  #root .commands {
+    max-height: 88px;
+    overflow: auto;
+    gap: 3px;
+  }
+  #root .toolGroup {
+    padding: 0 3px;
+  }
+  #root .workflowBar button,
+  #root .workflowBar .advance {
+    min-width: 0;
+    font-size: 12px;
+    padding: 4px 6px;
+  }
+  .workflowBar {
+    padding: 4px;
+    gap: 4px;
+  }
+  #root footer {
+    overflow: auto;
+    gap: 6px;
+  }
+  #root footer button {
+    white-space: nowrap;
+  }
+  #root .tlStage {
+    max-width: 100%;
+  }
+}
+#root .photoTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+#root .photoTools :is(select, button) {
+  font-size: 12px;
+  padding: 6px;
+  max-width: 145px;
+}
+#root .photoTools label {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  gap: 4px;
+  padding: 0 3px;
+  font-variant-numeric: tabular-nums;
+}
+#root .photoTools input {
+  margin: 0;
+  width: 75px;
+  padding: 0;
+}
+#root .effectSummary {
+  font-size: 12px;
+  color: #204f9b;
+  background: #edf4ff;
+  padding: 6px;
+}
+@media (max-width: 1340px) {
+  #root .commands .tlControls button {
+    padding: 5px 6px;
+    font-size: 12px;
+  }
+  #root .commands .tlControls output {
+    margin: 0 3px;
+    font-size: 12px;
+  }
+  #root .photoTools :is(select, button) {
+    padding: 5px 3px;
+  }
+  #root .photoTools input {
+    width: 58px;
+  }
+}

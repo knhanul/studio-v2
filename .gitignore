@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.nuni.json
+*.wav
+.venv/
+__pycache__/
+*.pyc

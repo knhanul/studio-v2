@@ -1,0 +1,24 @@
+{
+  "name": "nuni-studio-v2",
+  "version": "0.8.1",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "build": "tsc --noEmit && vite build --base ./ && node bundle.mjs && node ai/build.mjs",
+    "dev": "vite",
+    "start": "npm run build && electron .",
+    "test": "node --experimental-strip-types --test tests/*.mjs"
+  },
+  "dependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "electron": "^41.0.0",
+    "esbuild": "0.28.2",
+    "typescript": "~5.9.2",
+    "vite": "^7.2.0"
+  }
+}

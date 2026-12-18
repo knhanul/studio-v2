@@ -1,0 +1,113 @@
+.joinLayer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #141b28;
+  pointer-events: none;
+}
+#root dialog.joinWindow {
+  width: min(945px, 96vw);
+  padding: 0;
+  max-height: 90dvh;
+  margin: auto;
+  border: 1px solid #ced9e5;
+  box-shadow: 0 16px 60px #10284355;
+  font-size: 13px;
+}
+#root .joinWindow[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.joinWindow::backdrop {
+  background: #11294966;
+}
+.joinBody {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+}
+.joinTop,
+.joinBottom,
+.joinRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  background: white;
+  border-bottom: 1px solid #dce4ef;
+}
+.joinTop,
+.joinBottom {
+  flex: none;
+}
+.joinBottom {
+  background: #f7f9fc;
+  border-top: 1px solid #dce4ef;
+}
+.joinAll {
+  background: #eff4fb;
+}
+.joinRow {
+  flex-wrap: wrap;
+  min-height: 68px;
+}
+.joinRow[data-active="true"] {
+  background: #f1f7ff;
+  box-shadow: inset 3px 0 #2166bd;
+}
+#root .joinWindow button {
+  flex: none;
+  width: auto;
+  white-space: nowrap;
+}
+#root .joinWindow select {
+  margin: 0;
+  width: 155px;
+  font-size: 13px;
+}
+#root .joinDuration {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+#root .joinDuration input {
+  width: 135px;
+  margin: 0;
+  padding: 0;
+  accent-color: #215db9;
+}
+.joinDuration output {
+  width: 46px;
+  color: #164d9b;
+  font-weight: 600;
+}
+.joinTitle,
+.joinAll > b {
+  width: 160px;
+  min-width: 0;
+}
+.joinTitle small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap !important;
+}
+@media (max-width: 820px) {
+  .joinTitle,
+  .joinAll > b {
+    width: 107px;
+  }
+  #root .joinDuration input {
+    width: 85px;
+  }
+  .joinBottom {
+    flex-wrap: wrap;
+  }
+  .joinBottom small {
+    order: 3;
+  }
+}

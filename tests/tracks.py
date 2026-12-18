@@ -1,0 +1,75 @@
+import os,json,tempfile
+from pathlib import Path
+from playwright.sync_api import sync_playwright,expect
+with sync_playwright() as pl,tempfile.TemporaryDirectory() as tmp:
+ b=pl.chromium.launch(executable_path=os.getenv('CHROME','/usr/bin/chromium'),args=['--no-sandbox'])
+ p=b.new_page(viewport={'width':1366,'height':768})
+ errors=[]
+ p.on('dialog',lambda d:d.accept())
+ p.on('pageerror',lambda e:errors.append(str(e)))
+ p.set_default_timeout(8000)
+ p.goto(Path('NUNI-Studio-v2-0.20.0.html').resolve().as_uri())
+ p.get_by_role('button',name='＋ 새 작품',exact=True).click()
+ file=Path('examples/NUNI-Studio-v2-0.20.0-sound.nuni.json')
+ p.locator('input[accept=".json"]').set_input_files(str(file))
+ p.locator('nav button').nth(7).click()
+ button=lambda label:p.get_by_role('button',name=label,exact=True)
+ click=lambda label:button(label).click()
+ slider=p.get_by_label('낭송 재생 위치')
+ slider.fill('4750')
+ expect(button('▶ 재생')).to_be_enabled()
+ expect(p.locator('.tlShots img')).to_have_count(4)
+ p.wait_for_timeout(300)
+ for w,h in [(1366,768),(1024,680),(1280,720),(1920,1080)]:
+  p.set_viewport_size({'width':w,'height':h})
+  p.wait_for_timeout(100)
+  assert p.locator(".editSurface").evaluate("e=>e.scrollHeight<=e.clientHeight+1 && e.scrollWidth<=e.clientWidth+1")
+  assert p.evaluate("""[...document.querySelectorAll(".laneLabels>*")].every((el,i)=>Math.abs(el.getBoundingClientRect().top-document.querySelectorAll(".timeRuler,.tlShots,.tlCues,.tlAudio,.bedRow")[i].getBoundingClientRect().top)<2)""")
+  print(w,p.locator('.editSurface').evaluate('e=>[e.scrollHeight-e.clientHeight,e.scrollWidth-e.clientWidth,e.querySelector(".tlStage").clientHeight]'),flush=True)
+  if os.getenv('SHOT19'):p.screenshot(path=os.environ['SHOT19']+str(w)+'.png')
+  assert p.evaluate("""[...document.querySelectorAll('.trackBar button,.laneGrid,.tlShots,.storyBar button')].every(e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth&&r.height>0})""")
+ p.set_viewport_size({'width':1366,'height':768})
+ click('시간축 확대')
+ assert p.locator('.tlScroll').evaluate('e=>e.scrollWidth>=1.98*e.clientWidth')
+ click('맞춤')
+ handle=p.get_by_label('S02 시작 경계')
+ g=handle.bounding_box()
+ x,y=g['x']+7,g['y']+12
+ p.mouse.move(x,y);p.mouse.down();p.mouse.move(x+40,y,steps=6);p.mouse.up()
+ new=int(handle.get_attribute('aria-valuenow'))
+ assert 3200<new<4400,new
+ click('↶ 실행 취소')
+ expect(handle).to_have_attribute('aria-valuenow','3000')
+ p.keyboard.press('Control+y')
+ expect(handle).to_have_attribute('aria-valuenow',str(new))
+ handle.press('ArrowLeft')
+ expect(handle).to_have_attribute('aria-valuenow',str(new-100))
+ p.keyboard.press('Control+z')
+ expect(handle).to_have_attribute('aria-valuenow',str(new))
+ click('음악 미리듣기 음소거')
+ expect(button('▶ 재생')).to_be_enabled()
+ slider.fill('5780')
+ click('장면 반복');click('▶ 재생')
+ p.wait_for_function('()=>document.querySelector(".timeline audio").currentTime<4.6',timeout=3000)
+ click('Ⅱ 일시정지')
+ slider.fill('11850')
+ click('▶ 재생')
+ p.wait_for_function('()=>document.querySelector(".timeline audio").currentTime<10.5',timeout=3000)
+ click('Ⅱ 일시정지')
+ click('S04 반복 중')
+ click('전체 화면')
+ expect(button('전체 화면 종료')).to_be_visible()
+ assert p.locator('.tlMonitor').evaluate('e=>e.clientWidth>=innerWidth-2')
+ click('전체 화면 종료')
+ expect(button('전체 화면 종료')).to_have_count(0)
+ with p.expect_download() as dl:click('작품 백업 ↓')
+ dl.value.save_as(tmp+'/backup.json')
+ old=json.loads(file.read_text())['takes'][0]
+ if os.getenv("EDIT19"):Path(os.environ["EDIT19"]).write_bytes(Path(tmp+"/backup.json").read_bytes())
+ edited=json.loads(Path(tmp+'/backup.json').read_text())['takes'][0]
+ for k in ['data','cues','seconds','board']:assert old[k]==edited[k]
+ for k in ['sound','lettering','transitions','weather']:assert old['mix'][k]==edited['mix'][k]
+ assert next(v for k,v in edited['mix']['cuts'].items() if 'S02' in k)['start']==new
+ assert not errors,errors
+ print('tracks PASS')
+ b.close()

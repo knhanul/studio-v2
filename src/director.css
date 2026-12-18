@@ -1,0 +1,267 @@
+#root dialog.fxDialog {
+  width: min(1030px, 95vw);
+  height: min(700px, 90dvh);
+  margin: auto;
+  padding: 0;
+  border: 1px solid #b7c9dc;
+  background: #fff;
+  box-shadow: 0 18px 64px #10284650;
+}
+#root .fxDialog[open] {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+.fxDialog::backdrop {
+  background: #10254070;
+}
+.fxTop,
+.fxActions,
+.fxChoices,
+.fxBottom,
+.fxControls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fxTop,
+.fxBottom {
+  justify-content: space-between;
+  padding: 12px 18px;
+}
+#root .fxDialog button {
+  flex: none;
+  width: auto;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+#root .fxActions {
+  margin: 0;
+  border: none;
+  border-block: 1px solid #dee5ed;
+  background: #f6f9fc;
+  padding: 9px 16px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+#root .fxActions select {
+  margin: 0;
+  width: 130px;
+}
+.fxBody {
+  display: grid;
+  grid-template-columns: 41% 59%;
+  min-height: 0;
+}
+.fxLeft,
+.fxRight {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.fxLeft {
+  border-right: 1px solid #dae3ed;
+}
+.fxChoices {
+  padding: 10px 12px;
+  border-bottom: 1px solid #e5ebf3;
+  font-size: 13px;
+}
+.fxChoices b {
+  margin-right: auto;
+  color: #1653aa;
+}
+.fxList,
+.fxManual {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.fxList > div {
+  display: flex;
+  align-items: center;
+  padding: 5px 9px;
+  gap: 4px;
+  border-bottom: 1px solid #e5ebf3;
+  border-left: 3px solid transparent;
+}
+#root .fxList input {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  accent-color: #205dbb;
+}
+#root .fxList button {
+  background: none;
+  border: 0;
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  text-align: left;
+  white-space: normal;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#root .fxList button span {
+  font-size: 12px;
+  font-weight: 500;
+  color: #224d8b;
+}
+.fxList .fxPicked {
+  background: #ecf4ff;
+  border-left-color: #2464bf;
+}
+.fxRight {
+  padding: 16px;
+  gap: 10px;
+  background: #f5f8fc;
+  overflow: auto;
+}
+.fxDisplay {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  grid-template-columns: 100%;
+  grid-template-rows: 100%;
+  min-height: 110px;
+  flex: 1;
+  background: #dfe6ef;
+  border-radius: 6px;
+  overflow: hidden;
+}
+#root .fxControls input {
+  flex: 1;
+  min-width: 50px;
+  margin: 0;
+  padding: 0;
+}
+.fxReason {
+  background: white;
+  border: 1px solid #dae4ef;
+  border-radius: 7px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.fxReason p {
+  margin: 6px 0;
+  line-height: 1.6;
+}
+.fxBottom {
+  font-size: 13px;
+  color: #354f6b;
+  border-top: 1px solid #dae3ef;
+}
+.fxManual {
+  padding: 12px 18px;
+}
+#root .fxManual textarea {
+  width: 100%;
+  height: 130px;
+  display: block;
+  margin: 6px 0;
+}
+#root .fxManual label {
+  display: block;
+  margin-top: 10px;
+}
+@media (max-width: 780px) {
+  .fxBody {
+    grid-template-columns: 1fr;
+    grid-template-rows: 40% 60%;
+  }
+  .fxChoices,
+  .fxTop,
+  .fxBottom {
+    padding: 6px;
+  }
+  .fxActions small {
+    display: none;
+  }
+  .fxRight {
+    padding: 8px;
+  }
+}
+#root dialog.fxDialog {
+  width: min(1090px, 96vw);
+  height: min(760px, 94dvh);
+}
+.ensembleBody {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+.scopeBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 8px 16px;
+  gap: 14px;
+  border-bottom: 1px solid #dce3ef;
+}
+#root .scopeBar label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-height: 0;
+}
+#root .scopeBar input {
+  width: 16px;
+  height: 16px;
+  accent-color: #195ab8;
+  margin: 0;
+}
+#root .scopeBar .globalCap {
+  margin-left: auto;
+  color: #174a94;
+  font-weight: 600;
+}
+#root .fxDisplay {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 186px;
+  background: transparent;
+}
+#root .fxDisplay .weatherStage {
+  width: 100%;
+}
+#root .fxDisplay .weatherPlay {
+  width: 100%;
+}
+#root .fxDisplay input {
+  flex: 1;
+  margin: 0;
+}
+#root .fxControls {
+  justify-content: space-between;
+  color: #143e76;
+  font-size: 14px;
+}
+#root .fxDialog .fxReason {
+  padding: 9px 12px;
+}
+#root .fxTop h2 {
+  margin: 0 0 3px;
+}
+#root .fxList button {
+  gap: 3px;
+  padding: 6px 9px;
+}
+@media (max-height: 740px) {
+  #root .fxRight {
+    gap: 5px;
+    padding: 8px 14px;
+  }
+  #root .fxTop,
+  #root .fxBottom {
+    padding-block: 7px;
+  }
+  #root .fxActions small {
+    display: none;
+  }
+}

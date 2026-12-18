@@ -1,0 +1,1119 @@
+import { flow, order, steps } from "./workflow";
+import { Ribbon, Tools } from "./Ribbon";
+
+import { ExportPanel } from "./ExportPanel";
+import { Timeline } from "./TimelinePanel.tsx";
+import { Media } from "./MediaPanel.tsx";
+import { Storyboard } from "./Storyboard";
+import { GuidePanel, Reader } from "./GuidePanel";
+import { AISettings } from "./AssistPanel";
+import { Sync } from "./Sync";
+import { Editor } from "./Editor";
+import React, { useState as state, useEffect, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  fresh,
+  clock,
+  lines,
+  subtitles,
+  validate,
+  type Project,
+  type Take,
+  type Cue,
+} from "./model.ts";
+import { input, analyze } from "./audio";
+import "./style.css";
+import "./desktop.css";
+import "./tracks.css";
+
+import { Workshop } from "./Workshop";
+import { session, persist, hasContent, type Session } from "./catalog.ts";
+function download(name: string, file: Blob | string) {
+  const a = document.createElement("a");
+  a.download = name.replace(/[\\/:*?"<>|]/g, "_");
+  a.href = typeof file === "string" ? file : URL.createObjectURL(file);
+  a.click();
+  if (typeof file !== "string")
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+function Studio({
+  work,
+  open,
+}: {
+  work: Session;
+  open: (s?: Session) => void;
+}) {
+  const initial = work.p;
+  const [p, set] = state(initial),
+    [tab, go] = state(work.tab),
+    [size, font] = state(26),
+    [status, save] = state("저장 중"),
+    [busy, lock] = state(false);
+  const [recording, rec] = state(false),
+    [power, meter] = state(0),
+    [time, tick] = state(0),
+    [playing, play] = state(false);
+  const [devices, list] = state<MediaDeviceInfo[]>([]),
+    [id, select] = state(""),
+    [cursor, choose] = state(0);
+  const audio = useRef<HTMLAudioElement>(null),
+    stop = useRef<null | (() => Promise<Blob>)>(null);
+  const take = p.takes[p.active],
+    cues = take?.cues || [],
+    duration = take?.seconds || 0;
+  const [editing, setEditing] = state(false);
+  const [draft, setDraft] = state(false);
+  const [switching, block] = state(false);
+  const frozen = busy || recording || editing || switching;
+  const progress = React.useMemo(() => flow(p), [p]);
+  const pos = order.indexOf(tab),
+    next = order[pos + 1],
+    prev = tab === 1 && !progress.access[8] ? 0 : order[pos - 1];
+  const [rail, fold] = state(
+    () =>
+      (localStorage.getItem("nuni-rail") ??
+        (window.innerWidth <= 1200 ? "1" : "0")) === "1",
+  );
+  const [slot, place] = state<HTMLDivElement | null>(null);
+  function move(i: number) {
+    if (frozen || i === tab || !progress.access[i] || !leave()) return;
+    reset();
+    go(i);
+  }
+  function jump() {
+    if (progress.first === undefined) return;
+    choose(progress.first);
+    const row = document.getElementById("cue" + progress.first);
+    row?.scrollIntoView({ block: "center" });
+    row
+      ?.querySelector<HTMLInputElement>("input")
+      ?.focus({ preventScroll: true });
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.repeat || document.querySelector("dialog[open]") || frozen) return;
+      if (e.ctrlKey && e.key === "Enter") {
+        e.preventDefault();
+        if (progress.advance[tab]) move(next);
+      }
+      if (e.altKey && e.key === "ArrowLeft") {
+        e.preventDefault();
+        move(prev);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  function leave() {
+    if (draft && !confirm("적용하지 않은 편집을 버리고 이동할까요?"))
+      return false;
+    setDraft(false);
+    return true;
+  }
+  function activate(index: number) {
+    reset();
+    update({ active: index });
+  }
+  const update = (change: Partial<Project>) => {
+    save("저장 중");
+    set((old) => ({ ...old, ...change }));
+  };
+  const edit = (change: Partial<Take>) =>
+    update({
+      takes: p.takes.map((t) => (t === take ? { ...t, ...change } : t)),
+    });
+  const patch = (i: number, v: Partial<Cue>) =>
+    edit({ cues: cues.map((c, j) => (i === j ? { ...c, ...v } : c)) });
+  const refresh = () =>
+    navigator.mediaDevices
+      ?.enumerateDevices()
+      .then((xs) => list(xs.filter((x) => x.kind === "audioinput")))
+      .catch(() => {});
+  useEffect(() => {
+    refresh();
+  }, []);
+  const timer = useRef<number | undefined>(undefined);
+
+  const [versionNote, notify] = state("");
+  function failure(e: unknown) {
+    save("저장 실패 · 백업 필요");
+    alert((e as Error).message);
+  }
+  useEffect(() => {
+    let current = true;
+    save("저장 중");
+    const store = () =>
+      persist(work, p, tab)
+        .then(() => {
+          if (current) save("자동 저장됨");
+        })
+        .catch(() => {
+          if (current) save("저장 실패 · 백업 필요");
+        });
+    timer.current = window.setTimeout(store, 250);
+    function flush() {
+      if (document.visibilityState === "hidden") {
+        clearTimeout(timer.current);
+        void store();
+      }
+    }
+    document.addEventListener("visibilitychange", flush);
+    return () => {
+      current = false;
+      clearTimeout(timer.current);
+      document.removeEventListener("visibilitychange", flush);
+    };
+  }, [p, tab]);
+  async function switchTo(next?: Session) {
+    if (frozen || draft || switching) return;
+    clearTimeout(timer.current);
+    reset();
+    block(true);
+    try {
+      await persist(work, p, tab);
+      open(next);
+    } catch (e) {
+      failure(e);
+      block(false);
+    }
+  }
+  const versionBox = useRef<HTMLDialogElement>(null);
+  const labelInput = useRef<HTMLInputElement>(null);
+  async function savePoint() {
+    const name = labelInput.current?.value.trim();
+    if (!name) return;
+    clearTimeout(timer.current);
+    block(true);
+    try {
+      await persist(work, p, tab, name.slice(0, 80));
+      save("자동 저장됨");
+      versionBox.current?.close();
+      notify("버전 저장됨");
+      window.setTimeout(() => notify(""), 1700);
+    } catch (e) {
+      failure(e);
+    } finally {
+      block(false);
+    }
+  }
+  function rendered() {
+    work.exported = p;
+    void persist(work, p, tab).catch(failure);
+  }
+  useEffect(() => {
+    function warn(e: BeforeUnloadEvent) {
+      if (draft || frozen || status !== "자동 저장됨") {
+        e.preventDefault();
+        e.returnValue = true;
+      }
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [draft, frozen, status]);
+  function reset() {
+    audio.current?.pause();
+    tick(0);
+    choose(0);
+    play(false);
+  }
+  function replace(next: Project) {
+    void switchTo(session(next));
+  }
+  async function add(file: Blob, name: string) {
+    lock(true);
+    reset();
+    try {
+      const t = await analyze(file, name, p.body);
+      update({ takes: [...p.takes, t], active: p.takes.length });
+      go(1);
+    } catch {
+      alert(
+        "음성을 읽을 수 없습니다. WAV 또는 MP3 파일을 확인하세요. 녹음 파일은 별도로 저장합니다.",
+      );
+      if (!(file instanceof File)) download("recovery.wav", file);
+    } finally {
+      lock(false);
+    }
+  }
+  async function finish() {
+    const end = stop.current;
+    if (!end) return;
+    stop.current = null;
+    lock(true);
+    rec(false);
+    try {
+      await add(await end(), "녹음 " + (p.takes.length + 1) + ".wav");
+    } catch {
+      alert("녹음 저장에 실패했습니다.");
+    } finally {
+      lock(false);
+    }
+  }
+  async function record() {
+    reset();
+    lock(true);
+    meter(0);
+    try {
+      stop.current = await input(
+        id,
+        (x, s) => {
+          meter(x);
+          tick(s);
+        },
+        () => {
+          void finish();
+          alert("마이크 연결이 끊겨 녹음을 마쳤습니다.");
+        },
+      );
+      rec(true);
+      refresh();
+    } catch (err) {
+      console.error(String(err));
+      alert(
+        "마이크 연결과 녹음 권한을 확인하세요. Chrome 또는 Edge에서 열어 주세요.",
+      );
+    } finally {
+      lock(false);
+    }
+  }
+  function seek(s: number) {
+    if (audio.current) {
+      audio.current.currentTime = s;
+      tick(s);
+    }
+  }
+  function toggle() {
+    const a = audio.current;
+    if (a)
+      a.paused ? a.play().catch(() => alert("재생할 수 없습니다.")) : a.pause();
+  }
+  function mark() {
+    if (!take || !cues.length) return;
+    const now = Math.min(
+      duration,
+      Math.round((audio.current?.currentTime || 0) * 1000) / 1000,
+    );
+    const arr = cues.map((c) => ({ ...c }));
+    const prev = arr[cursor - 1];
+    if (prev && prev.start !== null && now <= prev.start) return;
+    if (prev && (cursor === arr.length || prev.end === null || prev.end > now))
+      prev.end = now;
+    if (arr[cursor]) {
+      if (now >= duration) return;
+      arr[cursor].start = now;
+      if ((arr[cursor].end ?? 0) <= now) arr[cursor].end = null;
+      choose(cursor + 1);
+      document
+        .getElementById("cue" + (cursor + 1))
+        ?.scrollIntoView({ block: "nearest" });
+    }
+    edit({ cues: arr });
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (
+        document.querySelector("dialog[open]") ||
+        tab !== 3 ||
+        frozen ||
+        !take ||
+        e.repeat ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        (e.target as Element).matches("input,textarea,select")
+      )
+        return;
+      if (e.code === "KeyM") {
+        e.preventDefault();
+        mark();
+      }
+      if (e.code === "Space" && !(e.target as Element).matches("button")) {
+        e.preventDefault();
+        toggle();
+      }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  const title =
+    (p.title === work.p.title && work.alias) || p.title || "제목 없는 작품";
+  const current = cues.find(
+    (c) => c.start !== null && c.start <= time && time < (c.end ?? duration),
+  );
+  const reload = () => {
+    if (
+      !cues.length ||
+      confirm("현재 테이크의 자막과 시간을 원문 기준으로 초기화할까요?")
+    ) {
+      edit({ cues: lines(p.body) });
+      choose(0);
+    }
+  };
+  return (
+    <>
+      <header>
+        <b>
+          <i>∿</i> NUNI <span>Studio</span>
+        </b>
+        <small>v2 · 0.20.0</small>
+        {!frozen && <AISettings />}
+        <div className="spacer" title={title}>
+          {title}
+        </div>
+        <small>
+          {editing
+            ? "편집 작업 중"
+            : draft
+              ? "미적용 편집 있음"
+              : busy
+                ? "처리 중"
+                : recording
+                  ? "녹음 중"
+                  : status}
+        </small>
+        <button disabled={frozen || draft} onClick={() => switchTo()}>
+          작품 관리
+        </button>
+        <button
+          disabled={frozen || draft || !hasContent(p)}
+          onClick={() => {
+            if (labelInput.current)
+              labelInput.current.value =
+                "편집본 " + ((work.card?.versions.length ?? 0) + 1);
+            versionBox.current?.showModal();
+            labelInput.current?.select();
+          }}
+        >
+          {versionNote || "버전 저장"}
+        </button>
+        <button disabled={frozen || draft} onClick={() => replace(fresh())}>
+          ＋ 새 작품
+        </button>
+        {!switching && (
+          <label className={frozen ? "off" : ""}>
+            열기
+            <input
+              hidden
+              type="file"
+              accept=".json"
+              disabled={frozen || draft}
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f)
+                  try {
+                    replace(validate(JSON.parse(await f.text())));
+                  } catch {
+                    alert("올바른 작품 백업 파일을 선택하세요.");
+                  }
+              }}
+            />
+          </label>
+        )}
+        <button
+          className="dark"
+          disabled={frozen}
+          onClick={() =>
+            download(
+              title + ".nuni.json",
+              new Blob([JSON.stringify(p)], { type: "application/json" }),
+            )
+          }
+        >
+          작품 백업 ↓
+        </button>
+      </header>
+      <dialog ref={versionBox} className="versionBox" aria-label="버전 저장">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void savePoint();
+          }}
+        >
+          <h2>현재 버전 보관</h2>
+          <p>작품 관리에서 이 시점의 내용을 복구할 수 있습니다.</p>
+          <label>
+            버전 이름
+            <input ref={labelInput} required maxLength={80} pattern=".*\S.*" />
+          </label>
+          <div>
+            <button
+              type="button"
+              disabled={switching}
+              onClick={() => versionBox.current?.close()}
+            >
+              취소
+            </button>
+            <button disabled={switching} className="primary">
+              저장
+            </button>
+          </div>
+        </form>
+      </dialog>
+      <main inert={switching} className={rail ? "compact" : ""} data-step={tab}>
+        <div className="rail">
+          <button
+            className="fold"
+            aria-label="단계 목록 접기 또는 펼치기"
+            onClick={() => {
+              fold(!rail);
+              localStorage.setItem("nuni-rail", rail ? "0" : "1");
+            }}
+          >
+            ☰ <span>제작 단계</span>
+          </button>
+          <nav aria-label="제작 단계">
+            {order.map((i, k) => (
+              <button
+                key={i}
+                aria-label={steps[i]}
+                aria-current={tab === i ? "step" : undefined}
+                title={steps[i] + " · " + progress.notes[i]}
+                disabled={frozen || !progress.access[i]}
+                className={tab === i ? "on" : ""}
+                onClick={() => move(i)}
+              >
+                <em className={progress.done[i] ? "finished" : ""}>
+                  {String(k + 1).padStart(2, "0")}
+                </em>
+                <span>
+                  {steps[i]}
+                  <small>{progress.notes[i]}</small>
+                </span>
+                {progress.done[i] && <b>✓</b>}
+              </button>
+            ))}
+          </nav>
+        </div>
+        <div className="desk">
+          <div className="ribbon">
+            <div className="ribbonTitle">
+              <strong>STEP {String(pos + 1).padStart(2, "0")}</strong>
+              <h2>{steps[tab]}</h2>
+            </div>
+            <div className="commands" ref={place} />
+          </div>
+          <Tools.Provider value={slot}>
+            <div className="surface" key={tab}>
+              {tab === 7 && take ? (
+                <ExportPanel
+                  onRendered={rendered}
+                  key={p.active}
+                  p={p}
+                  go={go}
+                  lock={lock}
+                  download={download}
+                  selectTake={activate}
+                />
+              ) : tab === 6 && take ? (
+                <Timeline
+                  lock={lock}
+                  key={p.active}
+                  p={p}
+                  save={(mix) => edit({ mix })}
+                  go={go}
+                  selectTake={activate}
+                />
+              ) : tab === 5 && take ? (
+                <Media
+                  key={p.active}
+                  p={p}
+                  save={(media) => edit({ media })}
+                  lock={lock}
+                  download={download}
+                  board={() => go(4)}
+                  selectTake={activate}
+                />
+              ) : tab === 4 && take ? (
+                <Storyboard
+                  key={p.active}
+                  p={p}
+                  save={(board) => edit({ board, art: board.art })}
+                  saveArt={(art) => edit({ art })}
+                  selectTake={activate}
+                  download={download}
+                />
+              ) : tab === 2 && take ? (
+                <Editor
+                  key={p.active}
+                  project={p}
+                  setEditing={setEditing}
+                  setDraft={setDraft}
+                  mic={id}
+                  devices={devices}
+                  select={select}
+                  refresh={refresh}
+                  switchTake={(i) => {
+                    if (leave()) activate(i);
+                  }}
+                  apply={(t) => {
+                    reset();
+                    setDraft(false);
+                    update({ takes: [...p.takes, t], active: p.takes.length });
+                  }}
+                />
+              ) : (
+                <div className="grid">
+                  <section>
+                    {tab === 0 ? (
+                      <>
+                        <Ribbon label="문서">
+                          <button
+                            onClick={() =>
+                              document
+                                .querySelector<HTMLTextAreaElement>(".body")
+                                ?.focus()
+                            }
+                          >
+                            원문 입력
+                          </button>
+                          <button
+                            disabled={!p.body.trim()}
+                            onClick={() =>
+                              download(
+                                title + ".txt",
+                                new Blob([p.body], {
+                                  type: "text/plain;charset=utf-8",
+                                }),
+                              )
+                            }
+                          >
+                            원문 저장
+                          </button>
+                        </Ribbon>
+                        <div className="row">
+                          <h2>작품 원문</h2>
+                          <small>
+                            {p.body.replace(/\s/g, "").length}자 ·{" "}
+                            {lines(p.body).length}행
+                          </small>
+                        </div>
+                        <input
+                          className="title"
+                          placeholder="작품 제목"
+                          value={p.title}
+                          onChange={(e) => update({ title: e.target.value })}
+                        />
+                        <input
+                          className="author"
+                          placeholder="지은이"
+                          value={p.author}
+                          onChange={(e) => update({ author: e.target.value })}
+                        />
+                        <textarea
+                          className="body"
+                          placeholder="이곳에 시를 붙여 넣으세요.&#10;행과 연 사이의 빈 줄도 그대로 유지됩니다."
+                          value={p.body}
+                          onChange={(e) => update({ body: e.target.value })}
+                        />
+                        <small>
+                          원문을 수정해도 기존 테이크의 자막은 유지됩니다.
+                        </small>
+                      </>
+                    ) : tab === 1 || tab === 8 ? (
+                      <>
+                        <div className="row">
+                          <h2>{title}</h2>
+                          <div>
+                            <button
+                              onClick={() => font(Math.max(16, size - 2))}
+                            >
+                              가−
+                            </button>{" "}
+                            <button
+                              onClick={() => font(Math.min(60, size + 2))}
+                            >
+                              가＋
+                            </button>
+                          </div>
+                        </div>
+                        <Reader p={p} size={size} />
+                      </>
+                    ) : (
+                      <>
+                        <div className="row">
+                          <h2>자막 편집</h2>
+                          {cues.some((c) => c.review) && (
+                            <small>
+                              주황색 행은 검토가 필요합니다. 시간을 검토한 뒤 행
+                              번호를 누르세요.
+                            </small>
+                          )}
+                          <Ribbon label="원문" disabled={false}>
+                            <button onClick={reload}>원문 다시 적용</button>
+                          </Ribbon>
+                        </div>
+                        <div className="preview">
+                          {current?.text || "자막 미리보기"}
+                        </div>
+                        <div className="cue head">
+                          <span>순서</span>
+                          <span>자막 내용</span>
+                          <span>시작 (초)</span>
+                          <span>끝 (초)</span>
+                          <span />
+                        </div>
+                        <div className="scroll">
+                          {cues.map((c, i) => (
+                            <div
+                              id={"cue" + i}
+                              key={i}
+                              title={progress.issues.get(i)}
+                              className={
+                                "cue " +
+                                (cursor === i ? "selected" : "") +
+                                (progress.issues.has(i) ? " invalidCue" : "")
+                              }
+                            >
+                              <button
+                                title="이 줄부터 맞추기"
+                                style={
+                                  c.review
+                                    ? { background: "#ffdeac" }
+                                    : undefined
+                                }
+                                onClick={() => {
+                                  choose(i);
+                                  if (c.review) patch(i, { review: false });
+                                  if (c.start !== null) seek(c.start);
+                                }}
+                              >
+                                {i + 1}
+                              </button>
+                              <input
+                                value={c.text}
+                                onChange={(e) =>
+                                  patch(i, { text: e.target.value })
+                                }
+                              />
+                              {(["start", "end"] as const).map((k) => (
+                                <input
+                                  key={k}
+                                  type="number"
+                                  min="0"
+                                  step=".001"
+                                  value={c[k] ?? ""}
+                                  onChange={(e) =>
+                                    patch(i, {
+                                      [k]:
+                                        e.target.value === ""
+                                          ? null
+                                          : Number(e.target.value),
+                                    })
+                                  }
+                                />
+                              ))}
+                              <button
+                                title="아래에 추가"
+                                onClick={() => {
+                                  const next = cues.slice();
+                                  next.splice(i + 1, 0, {
+                                    text: "",
+                                    start: null,
+                                    end: null,
+                                  });
+                                  edit({ cues: next });
+                                  choose(i + 1);
+                                }}
+                              >
+                                ＋
+                              </button>
+                              <button
+                                title="줄 삭제"
+                                onClick={() => {
+                                  edit({
+                                    cues: cues.filter((_, j) => j !== i),
+                                  });
+                                  choose(Math.min(i, cues.length - 1));
+                                }}
+                              >
+                                ×
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                        {!cues.length && (
+                          <button
+                            onClick={() => {
+                              edit({ cues: lines("새 자막") });
+                              choose(0);
+                            }}
+                          >
+                            ＋ 자막 추가
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </section>
+                  <aside>
+                    {tab === 0 || tab === 8 ? (
+                      <>
+                        {tab === 0 ? (
+                          <>
+                            <strong>원문 작성</strong>
+                            <h2>낭송할 글을 준비하세요</h2>
+                            <p>
+                              빈 줄로 연을 구분합니다. 녹음은 줄바꿈과 관계없이
+                              이어서 읽을 수 있습니다.
+                            </p>
+                          </>
+                        ) : (
+                          <>
+                            <strong>낭송 방향</strong>
+                            <h2>
+                              {progress.guide
+                                ? p.guide?.theme || "분석 완료"
+                                : "분석과 호흡 표시"}
+                            </h2>
+                            <p>
+                              {progress.guide
+                                ? p.guide?.speaker
+                                : "가이드를 열어 화자, 정서, 호흡과 강조할 말을 정하세요."}
+                            </p>
+                          </>
+                        )}
+                        {tab === 8 && (
+                          <GuidePanel
+                            p={p}
+                            apply={(guide, record) => {
+                              update({ guide });
+                              if (record) {
+                                reset();
+                                go(1);
+                              }
+                            }}
+                          />
+                        )}
+                      </>
+                    ) : tab === 1 ? (
+                      <>
+                        <h2>마이크</h2>
+                        <select
+                          value={id}
+                          disabled={frozen}
+                          onChange={(e) => select(e.target.value)}
+                        >
+                          <option value="">시스템 기본 마이크</option>
+                          {devices.map(
+                            (d, i) =>
+                              d.deviceId && (
+                                <option key={d.deviceId} value={d.deviceId}>
+                                  {d.label || "마이크 " + (i + 1)}
+                                </option>
+                              ),
+                          )}
+                        </select>
+                        <div className="counter">
+                          {recording ? clock(time) : "00:00.000"}
+                        </div>
+                        <div className="level">
+                          <div
+                            style={{
+                              width:
+                                (recording ? Math.sqrt(power) * 100 : 0) + "%",
+                            }}
+                          />
+                        </div>
+                        <Ribbon label="녹음" disabled={false}>
+                          <button
+                            className="record"
+                            disabled={busy}
+                            onClick={recording ? finish : record}
+                          >
+                            {recording ? "■ 녹음 완료" : "● 녹음 시작"}
+                          </button>
+                        </Ribbon>
+                        <p>
+                          쉼이 길어져도 계속 녹음합니다. 완료를 누르면 새
+                          테이크로 저장됩니다.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <label className="omit">
+                          <input
+                            type="checkbox"
+                            checked={!!take.omitCaptions}
+                            onChange={(e) =>
+                              edit({ omitCaptions: e.target.checked })
+                            }
+                          />
+                          자막 없이 진행
+                        </label>
+                        <Sync
+                          body={p.body}
+                          take={take}
+                          pause={() => audio.current?.pause()}
+                          apply={(rows) => {
+                            choose(0);
+                            edit({ previous: cues, cues: rows });
+                          }}
+                        />
+                        {take.previous && (
+                          <button
+                            className="wide"
+                            onClick={() => {
+                              if (
+                                confirm(
+                                  "자동 적용 직전의 자막으로 되돌릴까요? 이후 자막 수정은 사라집니다.",
+                                )
+                              ) {
+                                choose(0);
+                                edit({
+                                  cues: take.previous,
+                                  previous: undefined,
+                                });
+                              }
+                            }}
+                          >
+                            이전 자막 복원
+                          </button>
+                        )}
+                        <hr />
+                        <h2>들으며 시간 찍기</h2>
+                        <p>
+                          재생 후 각 행의 첫소리에 M을 누르세요. 앞 자막이
+                          끝나고 다음 자막이 시작됩니다. 마지막 행이 끝날 때 한
+                          번 더 누르세요.
+                        </p>
+                        <Ribbon label="시간 지정" disabled={false}>
+                          <button
+                            className="primary"
+                            disabled={!cues.length}
+                            onClick={mark}
+                          >
+                            {cursor < cues.length
+                              ? cursor + 1 + "행 시작"
+                              : "마지막 행 종료"}{" "}
+                            · M
+                          </button>
+                          <button
+                            className="wide"
+                            disabled={!cursor}
+                            onClick={() =>
+                              patch(cursor - 1, {
+                                end:
+                                  Math.round(
+                                    (audio.current?.currentTime ?? time) * 1000,
+                                  ) / 1000,
+                              })
+                            }
+                          >
+                            앞 자막 여기서 끝내기
+                          </button>
+                        </Ribbon>
+                        <p>
+                          여백을 두려면 앞 자막을 먼저 끝내세요. 행 번호를
+                          누르면 해당 행부터 다시 맞출 수 있습니다.
+                        </p>
+                        <Ribbon label="내보내기" disabled={false}>
+                          <button
+                            className="dark wide"
+                            onClick={() => {
+                              try {
+                                if (
+                                  cues.some((c) => c.review) &&
+                                  !confirm(
+                                    "검토 전 자막이 있습니다. 그대로 내보낼까요?",
+                                  )
+                                )
+                                  return;
+                                download(
+                                  title + ".srt",
+                                  new Blob(
+                                    ["\uFEFF", subtitles(cues, duration)],
+                                    {
+                                      type: "text/plain",
+                                    },
+                                  ),
+                                );
+                              } catch (e) {
+                                alert((e as Error).message);
+                              }
+                            }}
+                          >
+                            SRT 저장 ↓
+                          </button>
+                        </Ribbon>
+                      </>
+                    )}
+                    {tab !== 3 && tab !== 8 && (
+                      <>
+                        <hr />
+                        <div className="row">
+                          <h2>테이크 {p.takes.length}</h2>
+                          <Ribbon label="음성" disabled={false}>
+                            <label className={frozen ? "off" : ""}>
+                              음성 가져오기
+                              <input
+                                hidden
+                                disabled={frozen}
+                                type="file"
+                                accept="audio/*"
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0];
+                                  e.target.value = "";
+                                  if (f) add(f, f.name);
+                                }}
+                              />
+                            </label>
+                          </Ribbon>
+                        </div>
+                        <div className="takes">
+                          {p.takes.map((t, i) => (
+                            <button
+                              key={i}
+                              className={take === t ? "active" : ""}
+                              disabled={frozen}
+                              onClick={() => {
+                                reset();
+                                update({ active: i });
+                              }}
+                            >
+                              <span>{t.name}</span> {clock(t.seconds)}
+                            </button>
+                          ))}
+                        </div>
+                        {!take && (
+                          <p>기존 WAV, MP3 파일로도 시작할 수 있어요.</p>
+                        )}
+                      </>
+                    )}
+                  </aside>
+                </div>
+              )}
+            </div>
+            {tab < 4 && tab !== 2 && take && !frozen && (
+              <footer>
+                <audio
+                  ref={audio}
+                  key={p.active}
+                  src={take.data}
+                  onTimeUpdate={(e) => tick(e.currentTarget.currentTime)}
+                  onPlay={() => play(true)}
+                  onPause={() => play(false)}
+                />
+                <button className="play" onClick={toggle}>
+                  {playing ? "Ⅱ" : "▶"}
+                </button>
+                <div>
+                  <b>{clock(time)}</b>
+                  <br />
+                  <small>{clock(duration)}</small>
+                </div>
+                <div className="wave">
+                  {take.peaks.map((v, i) => (
+                    <div
+                      key={i}
+                      style={{
+                        height: Math.max(3, 100 * Math.sqrt(v)) + "%",
+                        background:
+                          i / 230 < time / duration ? "#4264df" : "#bec8dc",
+                      }}
+                    />
+                  ))}
+                  <input
+                    aria-label="재생 위치"
+                    type="range"
+                    min={0}
+                    max={duration}
+                    step=".001"
+                    value={time}
+                    onChange={(e) => seek(+e.target.value)}
+                  />
+                </div>
+                {tab !== 1 && (
+                  <button
+                    onClick={() => {
+                      reset();
+                      go(2);
+                    }}
+                  >
+                    음성 편집 →
+                  </button>
+                )}
+                <button onClick={() => download(take.name, take.data)}>
+                  음성 저장 ↓
+                </button>
+                {tab !== 3 && (
+                  <button className="dark" onClick={() => move(3)}>
+                    자막 맞추기 →
+                  </button>
+                )}
+              </footer>
+            )}
+          </Tools.Provider>
+        </div>
+        <div className="workflowBar">
+          <button
+            disabled={frozen || !pos || !progress.access[prev]}
+            onClick={() => move(prev)}
+            title="Alt + ←"
+          >
+            ← {steps[prev] ?? "이전 단계"}
+          </button>
+          <span title={progress.tips[tab]}>
+            {recording
+              ? "녹음 중 · 녹음 완료를 눌러 저장하세요."
+              : busy || editing
+                ? "작업 처리 중입니다."
+                : draft
+                  ? "새 테이크로 적용한 뒤 이동하세요."
+                  : progress.tips[tab]}
+          </span>
+          {tab === 3 && !take.omitCaptions && progress.first !== undefined && (
+            <button className="issue" onClick={jump}>
+              오류 행으로
+            </button>
+          )}
+          {tab === 5 && !progress.complete && (
+            <button disabled={frozen} onClick={() => move(6)}>
+              미리보기
+            </button>
+          )}
+          {tab === 6 && !progress.complete && (
+            <button disabled={frozen} onClick={() => move(5)}>
+              미디어 확인
+            </button>
+          )}
+          {tab === 7 ? (
+            <button
+              className="dark"
+              disabled={frozen}
+              onClick={() =>
+                download(
+                  title + ".nuni.json",
+                  new Blob([JSON.stringify(p)], { type: "application/json" }),
+                )
+              }
+            >
+              작품 백업
+            </button>
+          ) : (
+            <button
+              className="primary advance"
+              title={
+                progress.advance[tab] ? "Ctrl + Enter" : progress.tips[tab]
+              }
+              disabled={frozen || !progress.advance[tab]}
+              onClick={() => move(next)}
+            >
+              {tab === 0 || tab === 8 ? "다음 · " : ""}
+              {steps[next]} →
+            </button>
+          )}
+        </div>
+      </main>
+    </>
+  );
+}
+const root = createRoot(document.getElementById("root")!);
+function App() {
+  const [work, open] = state<Session>();
+  return work ? (
+    <Studio key={work.id} work={work} open={open} />
+  ) : (
+    <Workshop start={open} />
+  );
+}
+root.render(<App />);

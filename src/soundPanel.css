@@ -1,0 +1,139 @@
+#root dialog.soundBox {
+  width: min(1060px, 96vw);
+  height: min(585px, 94dvh);
+  border: 1px solid #cdd9eb;
+  border-radius: 10px;
+  box-shadow: 0 20px 64px #152d4350;
+  padding: 0;
+  margin: auto;
+  color: #1c3553;
+  font-size: 14px;
+}
+#root .soundBox[open] {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  overflow: hidden;
+}
+.soundBox::backdrop {
+  background: #0a234c66;
+}
+.soundBar,
+.soundActions,
+.soundPlay {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 16px;
+  border-bottom: 1px solid #dbe4ef;
+}
+.soundBar {
+  justify-content: space-between;
+}
+#root .soundBox :is(button, select, h2, audio) {
+  width: auto;
+  margin: 0;
+}
+#root .soundBox button {
+  font-size: 13px;
+  padding: 8px 12px;
+}
+#root .soundActions {
+  background: #f4f8fc;
+  margin: 0;
+  min-width: 0;
+  border: 0;
+  border-block: 1px solid #dbe4ef;
+  padding: 8px 14px;
+}
+#root .soundActions small {
+  margin-left: auto;
+}
+.soundWork {
+  display: grid;
+  grid-template-columns: 29% 36% 35%;
+  min-height: 0;
+}
+.soundList,
+.soundColumn,
+.soundManual {
+  overflow: auto;
+  min-width: 0;
+  padding: 15px;
+  border-right: 1px solid #dbe4ef;
+}
+#root .soundList button {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  margin-bottom: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#root .soundList button[aria-pressed="true"] {
+  background: #eaf2ff;
+  color: #134d9f;
+  border-color: #75a7ee;
+}
+.soundColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#root .soundColumn label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  white-space: nowrap;
+  font-size: 13px;
+  border: 0;
+  min-height: 29px;
+}
+#root .soundColumn :is(select, input[type="range"]) {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 4px;
+}
+#root .soundColumn input[type="checkbox"] {
+  width: 16px;
+  margin: 0;
+}
+.soundColumn output {
+  min-width: 49px;
+  text-align: right;
+  color: #2357a1;
+}
+.soundPlay {
+  background: #f3f7fc;
+  border-top: 1px solid #dbe4ef;
+}
+#root .soundPlay audio {
+  width: 39%;
+  height: 42px;
+}
+.soundPlay div {
+  flex: 1;
+}
+.soundPlay svg {
+  display: block;
+  width: 100%;
+  height: 36px;
+  background: #e2ecfa;
+}
+.soundManual textarea {
+  display: block;
+  width: 100%;
+  height: 90px;
+}
+@media (max-height: 720px) {
+  .soundColumn {
+    gap: 8px;
+  }
+  .soundBar,
+  .soundPlay {
+    padding: 7px 14px;
+  }
+}
