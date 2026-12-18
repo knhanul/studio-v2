@@ -108,6 +108,33 @@ export function flow(p: Project) {
     confirmed,
     body,
   ];
+  // Why a step is closed, and the step that opens it.
+  const needVoice = {
+    text: "낭송을 녹음하거나 음성을 가져오면 열립니다.",
+    step: 1,
+  };
+  const needScenes = !t
+    ? needVoice
+    : !(valid || b)
+      ? {
+          text: "자막 시간을 확인하거나 ‘자막 없이 진행’을 선택하면 열립니다.",
+          step: 3,
+        }
+      : {
+          text: "스토리보드에서 장면을 구성하고 ‘전체 장면 확정’을 누르면 열립니다.",
+          step: 4,
+        };
+  const locks = [
+    undefined,
+    undefined,
+    needVoice,
+    needVoice,
+    needScenes.step === 4 ? undefined : needScenes,
+    needScenes,
+    needScenes,
+    needScenes,
+    { text: "작품 준비에서 원문을 입력하면 열립니다.", step: 0 },
+  ].map((x, i) => (access[i] ? undefined : x));
   const done = [
     body,
     !!t,
@@ -167,6 +194,7 @@ export function flow(p: Project) {
   ];
   return {
     access,
+    locks,
     done,
     advance,
     notes,

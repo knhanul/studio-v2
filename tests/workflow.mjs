@@ -77,3 +77,21 @@ test("untimed captions are a task, not an error", () => {
   p.takes[0].omitCaptions = true;
   assert.equal(flow(p).pending, false);
 });
+test("every locked step names the step that opens it", () => {
+  const p = fresh();
+  const locks = () => flow(p).locks.map((x) => x?.step);
+  const open = () => flow(p).access.map((x) => !x);
+  const k = flow(p).locks;
+  open().forEach((shut, i) => assert.equal(!!k[i], shut));
+  assert.equal(locks()[8], 0);
+  p.body = "길";
+  assert.deepEqual(locks().slice(2, 8), [1, 1, 1, 1, 1, 1]);
+  p.takes = [{ seconds: 2, cues: [{ text: "길", start: null, end: null }] }];
+  const l = flow(p).locks;
+  open().forEach((shut, i) => assert.equal(!!l[i], shut));
+  for (const i of [4, 5, 6, 7]) if (l[i]) assert.equal(l[i].step, 3);
+  p.takes[0].cues = [line];
+  const m = flow(p).locks;
+  assert.equal(m[4], undefined);
+  for (const i of [5, 6, 7]) assert.equal(m[i]?.step, 4);
+});

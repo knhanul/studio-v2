@@ -21,7 +21,28 @@ const date = (ms: number) =>
     minute: "2-digit",
   });
 const title = (item: Card) => item.alias || item.title;
-const stages = ["원문", "낭송", "자막", "장면 구성", "미디어", "MP4 저장"];
+// The six checks behind the progress figure, named and grouped like the
+// editor's step list.
+const stages = [
+  "작품 준비",
+  "낭송 녹음",
+  "자막 맞추기",
+  "스토리보드",
+  "미디어 제작",
+  "영상 출력",
+];
+const stageGroups: [string, number[]][] = [
+  ["준비", [0]],
+  ["낭송", [1, 2]],
+  ["영상", [3, 4]],
+  ["출력", [5]],
+];
+// An original short poem to try the whole flow without preparing a text.
+const sample = {
+  title: "첫눈 오는 아침",
+  author: "누니 예제",
+  body: "창문을 열면\n하얀 숨이 먼저 나간다\n\n아무도 밟지 않은 길 위에\n오늘의 첫 문장을 쓴다\n\n천천히, 아주 천천히\n눈이 내 이름을 부른다",
+};
 export function Workshop({ start }: { start: (s: Session) => void }) {
   const [items, set] = useState<Card[]>([]),
     [id, pick] = useState(""),
@@ -184,17 +205,54 @@ export function Workshop({ start }: { start: (s: Session) => void }) {
                 </div>
               </button>
             ))}
-            {!list.length && (
+            {!list.length && items.length > 0 && (
               <div className="emptyWorks">
-                <strong>
-                  {items.length
-                    ? "조건에 맞는 작품이 없습니다."
-                    : "첫 작품을 시작하세요"}
-                </strong>
+                <strong>조건에 맞는 작품이 없습니다.</strong>
+                <p>검색어와 분류를 확인하세요.</p>
+              </div>
+            )}
+            {!items.length && (
+              <div className="emptyWorks quickStart">
+                <strong>첫 작품을 시작하세요</strong>
+                <ol>
+                  <li>
+                    <b>원문 붙여넣기</b>
+                    <span>
+                      낭송할 시를 붙여 넣습니다. 빈 줄로 연을 나눕니다.
+                    </span>
+                  </li>
+                  <li>
+                    <b>낭송 녹음</b>
+                    <span>
+                      읽으면서 행이 바뀔 때 Space를 누르면 자막 시간도 함께
+                      기록됩니다.
+                    </span>
+                  </li>
+                  <li>
+                    <b>장면 · 영상 출력</b>
+                    <span>
+                      쉼 위치로 나눈 장면에 그림이나 영상을 넣고 MP4로
+                      저장합니다.
+                    </span>
+                  </li>
+                </ol>
+                <div>
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => start(session({ ...fresh(), ...sample }, 1))}
+                  >
+                    예제 시로 바로 녹음해 보기
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => start(session(fresh()))}
+                  >
+                    ＋ 새 작품으로 시작
+                  </button>
+                </div>
                 <p>
-                  {items.length
-                    ? "검색어와 분류를 확인하세요."
-                    : "오른쪽 위에서 ‘＋ 새 작품’을 누르거나 기존 .nuni.json 파일을 여세요."}
+                  기존 작품은 오른쪽 위 ‘백업 열기’로 .nuni.json 파일을 여세요.
                 </p>
               </div>
             )}
@@ -219,10 +277,18 @@ export function Workshop({ start }: { start: (s: Session) => void }) {
                   개　자막 {item.lines}행　장면 {item.scenes}개
                 </small>
                 <div className="workSteps">
-                  {stages.map((s, i) => (
-                    <span className={item.stages[i] ? "complete" : ""} key={s}>
-                      {item.stages[i] ? "✓" : "○"} {s}
-                    </span>
+                  {stageGroups.map(([group, ids]) => (
+                    <div key={group}>
+                      <small>{group}</small>
+                      {ids.map((i) => (
+                        <span
+                          className={item.stages[i] ? "complete" : ""}
+                          key={i}
+                        >
+                          {item.stages[i] ? "✓" : "○"} {stages[i]}
+                        </span>
+                      ))}
+                    </div>
                   ))}
                 </div>
                 <div className="workNote">

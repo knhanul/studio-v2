@@ -1,4 +1,5 @@
 import { Ribbon } from "./Ribbon";
+import { notify } from "./notice";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { analyze, input, wav } from "./audio";
 import { clock, type Project, type Take } from "./model.ts";
@@ -319,14 +320,18 @@ export function Editor({
         },
         () => {
           void finish();
-          alert("마이크 연결이 끊겼습니다. 저장한 부분을 확인하세요.");
+          notify(
+            "마이크 연결이 끊겼습니다. 끊기기 전까지 녹음된 부분을 확인하세요.",
+          );
         },
       );
       stage("녹음 중");
       refresh();
     } catch {
       stage("");
-      alert("마이크 권한과 장치를 확인하세요.");
+      notify(
+        "마이크를 쓸 수 없습니다. 브라우저의 마이크 권한과 장치 연결을 확인하세요.",
+      );
     }
   }
   async function finish() {
@@ -344,7 +349,9 @@ export function Editor({
       setDraft(true);
       modeSet("replace");
     } catch {
-      alert("녹음된 음성을 읽지 못했습니다. 다시 녹음하세요.");
+      notify(
+        "녹음된 음성을 읽지 못했습니다. 원본은 그대로이니 다시 녹음하세요.",
+      );
     } finally {
       stage("");
     }
@@ -362,7 +369,9 @@ export function Editor({
       );
       apply({ ...t, cues: touched, parent: p.active });
     } catch {
-      alert("편집본을 만들 수 없습니다. 원본은 그대로입니다.");
+      notify(
+        "편집본을 만들 수 없습니다. 원본은 그대로입니다. 선택 구간을 바꿔 다시 시도하세요.",
+      );
     } finally {
       stage("");
     }

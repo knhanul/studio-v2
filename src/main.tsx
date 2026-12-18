@@ -38,6 +38,7 @@ import "./desktop.css";
 import "./tracks.css";
 
 import { Workshop } from "./Workshop";
+import { Notices, notify as show } from "./notice";
 import { session, persist, hasContent, type Session } from "./catalog.ts";
 function download(name: string, file: Blob | string) {
   const a = document.createElement("a");
@@ -160,7 +161,11 @@ function Studio({
   const [versionNote, notify] = state("");
   function failure(e: unknown) {
     save("저장 실패 · 백업 필요");
-    alert((e as Error).message);
+    show(
+      (e as Error).message +
+        " 이 기기에 저장하지 못했습니다. 화면을 닫기 전에 작품 백업을 파일로 저장하세요.",
+      { action: { label: "작품 백업 ↓", run: backup } },
+    );
   }
   useEffect(() => {
     let current = true;
@@ -201,14 +206,41 @@ function Studio({
     }
   }
   const versionBox = useRef<HTMLDialogElement>(null);
-  const menu = useRef<HTMLDetailsElement>(null);
+  const menu = useRef<HTMLDetailsElement>(null),
+    keysBox = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (
+        e.key !== "?" ||
+        e.ctrlKey ||
+        e.metaKey ||
+        document.querySelector("dialog[open]") ||
+        (e.target as Element).matches(
+          "input,textarea,select,[contenteditable=true]",
+        )
+      )
+        return;
+      e.preventDefault();
+      if (keysBox.current) keysBox.current.open = !keysBox.current.open;
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
   useEffect(() => {
     const close = (e: MouseEvent) => {
       if (menu.current?.open && !menu.current.contains(e.target as Node))
         menu.current.open = false;
     };
+    const closeKeys = (e: MouseEvent) => {
+      if (keysBox.current?.open && !keysBox.current.contains(e.target as Node))
+        keysBox.current.open = false;
+    };
     document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    document.addEventListener("mousedown", closeKeys);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("mousedown", closeKeys);
+    };
   }, []);
   const labelInput = useRef<HTMLInputElement>(null);
   async function savePoint() {
@@ -285,10 +317,27 @@ function Studio({
       update({ takes: [...p.takes, t], active: p.takes.length });
       go(1);
     } catch {
-      alert(
-        "음성을 읽을 수 없습니다. WAV 또는 MP3 파일을 확인하세요. 녹음 파일은 별도로 저장합니다.",
-      );
-      if (!(file instanceof File)) download("recovery.wav", file);
+      if (file instanceof File)
+        show(
+          "‘" +
+            file.name +
+            "’을(를) 읽을 수 없습니다. WAV, MP3 등 음성 파일인지 확인하세요.",
+          { action: { label: "다른 파일 선택", run: pickAudio } },
+        );
+      else {
+        // Keep the take: hand the raw recording over as a file.
+        const rescue =
+          "NUNI 녹음 복구 " +
+          new Date().toLocaleString("sv-SE").replace(/[: ]/g, "-") +
+          ".wav";
+        download(rescue, file);
+        show(
+          "녹음을 작품에 넣지 못했습니다. 녹음은 다운로드 폴더에 ‘" +
+            rescue +
+            "’로 저장했습니다. ‘음성 가져오기’로 이 파일을 다시 불러오세요.",
+          { action: { label: "음성 가져오기", run: pickAudio } },
+        );
+      }
     } finally {
       lock(false);
     }
@@ -304,10 +353,18 @@ function Studio({
     try {
       await add(await end(), "녹음 " + (p.takes.length + 1) + ".wav", marks);
     } catch {
-      alert("녹음 저장에 실패했습니다.");
+      show(
+        "녹음을 마무리하지 못했습니다. 마이크 연결을 확인하고 다시 녹음하세요.",
+        { action: { label: "다시 녹음", run: record } },
+      );
     } finally {
       lock(false);
     }
+  }
+  function pickAudio() {
+    document
+      .querySelector<HTMLInputElement>('input[type=file][accept="audio/*"]')
+      ?.click();
   }
   function record() {
     reset();
@@ -353,7 +410,9 @@ function Studio({
         },
         () => {
           void finish();
-          alert("마이크 연결이 끊겨 녹음을 마쳤습니다.");
+          show(
+            "마이크 연결이 끊겨 녹음을 마쳤습니다. 끊기기 전까지 녹음된 부분은 새 테이크로 저장합니다.",
+          );
         },
       );
       began.current = performance.now();
@@ -365,8 +424,9 @@ function Studio({
       refresh();
     } catch (err) {
       console.error(String(err));
-      alert(
-        "마이크 연결과 녹음 권한을 확인하세요. Chrome 또는 Edge에서 열어 주세요.",
+      show(
+        "마이크를 쓸 수 없습니다. 주소창 옆 권한 설정에서 마이크를 허용하고, 마이크가 연결되어 있는지 확인하세요. 브라우저판은 Chrome 또는 Edge에서 열어 주세요.",
+        { action: { label: "다시 시도", run: record } },
       );
     } finally {
       lock(false);
@@ -410,7 +470,15 @@ function Studio({
   function toggle() {
     const a = audio.current;
     if (a)
-      a.paused ? a.play().catch(() => alert("재생할 수 없습니다.")) : a.pause();
+      a.paused
+        ? a
+            .play()
+            .catch(() =>
+              show(
+                "재생할 수 없습니다. 음성 파일을 다시 가져오거나 테이크를 바꿔 보세요.",
+              ),
+            )
+        : a.pause();
   }
   function mark() {
     if (!take || !cues.length) return;
@@ -549,7 +617,11 @@ function Studio({
                       try {
                         replace(validate(JSON.parse(await f.text())));
                       } catch {
-                        alert("올바른 작품 백업 파일을 선택하세요.");
+                        show(
+                          "‘" +
+                            f.name +
+                            "’은(는) 누니 스튜디오 작품 백업(.nuni.json)이 아니거나 손상되었습니다.",
+                        );
                       }
                   }}
                 />
@@ -605,13 +677,31 @@ function Studio({
                 <button
                   aria-label={steps[i]}
                   aria-current={tab === i ? "step" : undefined}
-                  title={steps[i] + " · " + progress.notes[i]}
-                  disabled={frozen || !progress.access[i]}
+                  title={
+                    steps[i] +
+                    " · " +
+                    (progress.locks[i]?.text ?? progress.notes[i])
+                  }
+                  disabled={frozen}
                   className={
                     (tab === i ? "on" : "") +
-                    (optional.includes(i) ? " optionalStep" : "")
+                    (optional.includes(i) ? " optionalStep" : "") +
+                    (progress.access[i] ? "" : " locked")
                   }
-                  onClick={() => move(i)}
+                  onClick={() => {
+                    const lock = progress.locks[i];
+                    if (!lock) return move(i);
+                    show(steps[i] + "은(는) " + lock.text, {
+                      tone: "info",
+                      action:
+                        lock.step === tab
+                          ? undefined
+                          : {
+                              label: steps[lock.step] + "(으)로",
+                              run: () => move(lock.step),
+                            },
+                    });
+                  }}
                 >
                   <em className={progress.done[i] ? "finished" : ""}>
                     {String(k + 1).padStart(2, "0")}
@@ -1179,7 +1269,12 @@ function Studio({
                                   ),
                                 );
                               } catch (e) {
-                                alert((e as Error).message);
+                                show((e as Error).message, {
+                                  action:
+                                    progress.first === undefined
+                                      ? undefined
+                                      : { label: "오류 행으로", run: jump },
+                                });
                               }
                             }}
                           >
@@ -1404,6 +1499,17 @@ function Studio({
               미디어 확인
             </button>
           )}
+          <details className="keysMenu" ref={keysBox}>
+            <summary title="단축키 보기 · ?">⌨ 단축키</summary>
+            <dl>
+              {[...(keys[tab] ?? []), ...keys.all].map(([k, v]) => (
+                <React.Fragment key={k + v}>
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </React.Fragment>
+              ))}
+            </dl>
+          </details>
           {nudge && !frozen && (
             <div className="backupNudge">
               <button
@@ -1451,6 +1557,29 @@ function Studio({
     </>
   );
 }
+// Keyboard shortcuts listed per step, then those that work everywhere.
+const keys: Record<string, [string, string][]> = {
+  1: [
+    ["Space · ↓", "녹음 중 다음 행 (자막 시간 기록)"],
+    ["↑ · Backspace", "녹음 중 한 행 되돌리기"],
+  ],
+  3: [
+    ["Space", "재생 · 일시정지"],
+    ["M", "현재 행 시작 찍기"],
+  ],
+  6: [
+    ["Space", "재생 · 일시정지"],
+    ["Ctrl + Z", "실행 취소"],
+    ["Ctrl + Y", "다시 실행"],
+    ["← →", "선택한 장면 경계 0.1초 이동"],
+    ["Esc", "전체 화면 종료"],
+  ],
+  all: [
+    ["Ctrl + Enter", "다음 단계"],
+    ["Alt + ←", "이전 단계"],
+    ["?", "단축키 목록 열기 · 닫기"],
+  ],
+};
 // Rail headings, shown above the first step of each stage.
 const groups: Record<number, string> = {
   0: "준비",
@@ -1461,10 +1590,15 @@ const groups: Record<number, string> = {
 const root = createRoot(document.getElementById("root")!);
 function App() {
   const [work, open] = state<Session>();
-  return work ? (
-    <Studio key={work.id} work={work} open={open} />
-  ) : (
-    <Workshop start={open} />
+  return (
+    <>
+      {work ? (
+        <Studio key={work.id} work={work} open={open} />
+      ) : (
+        <Workshop start={open} />
+      )}
+      <Notices />
+    </>
   );
 }
 root.render(<App />);

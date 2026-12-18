@@ -1,0 +1,40 @@
+.notices {
+  position: fixed;
+  right: 16px;
+  bottom: 62px;
+  z-index: 50;
+  display: grid;
+  gap: 8px;
+  width: min(420px, calc(100vw - 32px));
+}
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid #c9d6e8;
+  background: #f6f9fe;
+  color: #1c3f7a;
+  box-shadow: 0 8px 24px #0f274a2e;
+  font-size: 13px;
+}
+.notice.error {
+  border-color: #f0c48c;
+  background: #fff6ea;
+  color: #7a3f00;
+}
+#root .notice p {
+  margin: 2px 0;
+  flex: 1;
+  line-height: 1.55;
+}
+.notice > div {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+#root .notice button {
+  padding: 4px 10px;
+  font-size: 12px;
+}

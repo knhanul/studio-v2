@@ -1,4 +1,5 @@
 import { detect } from "./detect.ts";
+import { notify } from "./notice";
 import { ArtPicker } from "./ArtPicker";
 import { type Art, looks, subjects, energies, direction } from "./art.ts";
 import { Ribbon } from "./Ribbon";
@@ -126,7 +127,11 @@ export function Storyboard({
   function listen(start: number, until = Infinity) {
     move(start);
     limit.current = until;
-    player.current!.play().catch(() => alert("오디오를 재생할 수 없습니다."));
+    player
+      .current!.play()
+      .catch(() =>
+        notify("오디오를 재생할 수 없습니다. 테이크를 바꿔 다시 시도하세요."),
+      );
   }
   function focus(i: number) {
     choose(i);
@@ -186,7 +191,10 @@ export function Storyboard({
       v <= scenes[index - 1].startMs ||
       v >= end
     ) {
-      alert("이전 장면 시작과 현재 장면 끝 사이를 선택하세요.");
+      notify(
+        "나눌 위치를 이전 장면 시작과 현재 장면 끝 사이로 옮긴 뒤 다시 누르세요.",
+        { tone: "info" },
+      );
       return;
     }
     field({ startMs: v }, true);
@@ -215,7 +223,9 @@ export function Storyboard({
     const i = scenes.findIndex((s) => !s.title.trim() || !s.visual.trim());
     if (i >= 0) {
       focus(i);
-      alert(sid(i) + " 제목과 화면 연출을 입력하세요.");
+      notify(
+        sid(i) + " 장면의 제목과 화면 연출을 입력해야 확정할 수 있습니다.",
+      );
       return;
     }
     if (
