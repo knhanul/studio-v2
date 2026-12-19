@@ -206,8 +206,6 @@ export async function handle(
   try {
     let error = null;
     if (id === "gemini") {
-      if (isTextVideo || isCheckTextVideo)
-        throw Error("텍스트 전용 동영상 모드는 Grok 구독 전용입니다.");
       const s = await geminiAdapter.getStatus();
       if (
         !s.connected ||
@@ -219,6 +217,10 @@ export async function handle(
         error = !s.connected
           ? "Native Host 연결 안 됨 · Chrome에서 NUNI Studio Connector가 켜져 있는지 확인하세요. 계속 실패하면 AI 연결에서 Gemini 호스트 등록 경로를 확인하세요."
           : s.message + " Gemini 탭과 로그인을 확인하세요.";
+      if (!error && isCheckTextVideo) {
+        const version = s.diagnostics?.status?.extension?.version ?? "확인 불가";
+        return "Gemini 텍스트 전용 동영상 연결 확인 완료 · Connector " + version;
+      }
       if (!error && (action === "check" || (action === "ask" && audio))) {
         const status = s.diagnostics?.status;
         const version = status?.extension?.version ?? "확인 불가";
@@ -249,7 +251,8 @@ export async function handle(
     if (media) {
       const started = Date.now();
       let file;
-      if (id === "gemini") file = await geminiFile(action, prompt, audio);
+      if (id === "gemini")
+        file = await geminiFile(isTextVideo ? "video" : action, prompt, audio);
       else if (isTextVideo) {
         const r = await adapters.grok.ask(prompt, {
           mode: "text-video",

@@ -1,5 +1,12 @@
 import { type Comparison, validateComparison } from "./variants.ts";
-import { direction, artKey } from "./art.ts";
+import {
+  direction,
+  artKey,
+  assemblePrompt,
+  recommendStyles,
+  styleById,
+  isLegacyArt,
+} from "./art.ts";
 import { sid, type Board } from "./board.ts";
 import {
   validateFullVideo,
@@ -117,41 +124,19 @@ export function validateLibrary(m: Library) {
   return m;
 }
 export function styles(b: Board) {
-  const text = b.style + " " + b.scenes.map((s) => s.mood + s.visual).join(" ");
-  const choices = [
-    [
-      "수채화",
-      "종이의 결이 보이는 투명 수채화, 부드러운 번짐, 절제된 색상",
-      "물|비|안개|꽃|봄|여운|풀",
-    ],
-    [
-      "필름 사진",
-      "35mm 아날로그 필름 사진, 자연스러운 입자, 낮은 채도와 부드러운 역광",
-      "실사|회상|거리|영화|마을|필름",
-    ],
-    [
-      "그림책",
-      "오려 붙인 종이 질감의 포근한 그림책 삽화, 둥근 형태, 따뜻한 빛",
-      "동화|가족|아이|따뜻|숲|아동",
-    ],
-    [
-      "수묵 담채",
-      "화선지의 여백을 살린 한국 수묵 담채화, 농담이 깊은 먹과 옅은 청색",
-      "달|고요|밤|겨울|바람|산|눈",
-    ],
-    [
-      "디지털 회화",
-      "부드러운 붓 터치의 디지털 회화, 깊은 원근감과 은은한 색 대비",
-      "꿈|별|상상|미래|하늘",
-    ],
-  ];
-  return choices
-    .map(([name, desc, terms]) => ({
-      name,
-      desc,
-      score: terms.split("|").filter((s) => text.includes(s)).length,
-    }))
-    .sort((a, b) => b.score - a.score);
+  const text = [b.style, ...b.scenes.map((s) => s.mood + " " + s.visual)].join(
+    " ",
+  );
+  return recommendStyles(text).map((r) => {
+    const st = styleById(r.id)!;
+    return {
+      id: r.id,
+      name: r.name,
+      desc: st.lookPrompt,
+      reason: r.reason,
+      score: Math.floor(r.score),
+    };
+  });
 }
 export function accent(b: Board, m: Library) {
   return b.art ? (m.edits["art-" + artKey(b.art)] ?? "") : m.style;
@@ -185,20 +170,24 @@ export function tasks(b: Board, total: number, m: Library): Job[] {
         const scene = sid(i),
           key = scene + "-C01",
           end = b.scenes[i + 1]?.startMs ?? total;
+        const extraStyle = [b.style, accent(b, m)].filter(Boolean).join(" · ");
+        const styleBlock = b.art
+          ? assemblePrompt(b.art, "text-to-video", { extraStyle })
+          : extraStyle;
         const base = [
           "Create a " +
             Math.max(1, Math.round((end - s.startMs) / 1000)) +
             "-second silent cinematic video clip in " +
             b.ratio +
             " aspect ratio directly from text (no reference image required).",
-          "Style: " + [direction(b.style, b.art), accent(b, m)].filter(Boolean).join(" · "),
+          styleBlock ? "Style & Direction:\n" + styleBlock : "",
           "Scene: " + s.visual,
           s.motion ? "Motion: " + s.motion : "",
           s.mood ? "Mood: " + s.mood : "",
           "STRICT: No dialogue, no subtitles, no on-screen text, no background music.",
         ]
           .filter(Boolean)
-          .join(" ");
+          .join("\n");
         const basis = JSON.stringify([key, "video", base, scene]);
         list.push({
           key,
@@ -238,9 +227,7 @@ export function tasks(b: Board, total: number, m: Library): Job[] {
     }
     return list;
   }
-  const style = [direction(b.style, b.art), accent(b, m)]
-    .filter(Boolean)
-    .join(" · ");
+  const extraStyle = [b.style, accent(b, m)].filter(Boolean).join(" · ");
   const list: Job[] = [];
   for (const kind of ["image", "video"] as const)
     b.scenes.forEach((s, i) => {
@@ -248,8 +235,16 @@ export function tasks(b: Board, total: number, m: Library): Job[] {
       const scene = sid(i),
         key = scene + "-" + kind,
         end = b.scenes[i + 1]?.startMs ?? total;
+      const styleDirective =
+        b.art && !isLegacyArt(b.art)
+          ? assemblePrompt(
+              b.art,
+              kind === "image" ? "still-image" : "ref-to-video",
+              { extraStyle },
+            )
+          : [direction(b.style, b.art), accent(b, m)].filter(Boolean).join(" · ");
       const shared = [
-        b.ratio + " 화면. " + style,
+        b.ratio + " 화면. " + styleDirective,
         "장면 연출 · " + s.visual,
         "정서 · " + s.mood,
         "화면에 글자, 자막, 로고를 넣지 마세요.",

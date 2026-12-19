@@ -18,6 +18,16 @@ export const saved = () => {
   const id = localStorage.getItem("nuni-v2-ai") || "gemini";
   return (Object.hasOwn(names, id) ? id : "gemini") as Provider;
 };
+export const savedMediaAI = (): "gemini" | "grok" => {
+  const v = localStorage.getItem("nuni-v2-media-ai");
+  if (v === "gemini" || v === "grok") return v;
+  const base = saved();
+  return base === "grok" ? "grok" : "gemini";
+};
+export const saveMediaAI = (v: "gemini" | "grok") => {
+  localStorage.setItem("nuni-v2-media-ai", v);
+  window.dispatchEvent(new Event("nuni-ai-select"));
+};
 export function Select({
   id,
   set,
@@ -30,9 +40,12 @@ export function Select({
       aria-label="연결할 AI"
       value={id}
       onChange={(e) => {
-        localStorage.setItem("nuni-v2-ai", e.target.value);
+        const val = e.target.value;
+        localStorage.setItem("nuni-v2-ai", val);
+        if (val === "gemini" || val === "grok")
+          localStorage.setItem("nuni-v2-media-ai", val);
         window.dispatchEvent(new Event("nuni-ai-select"));
-        set(e.target.value as Provider);
+        set(val as Provider);
       }}
     >
       {Object.entries(names).map(([k, v]) => (

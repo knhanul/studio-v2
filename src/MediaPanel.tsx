@@ -1,7 +1,7 @@
 import { direction } from "./art.ts";
 import { accent, withAccent } from "./media.ts";
 import { Ribbon } from "./Ribbon";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { context, signature, ms } from "./board";
 import {
   accept,
@@ -21,6 +21,7 @@ import {
 import { clock, type Project } from "./model";
 import { VariantPicker } from "./VariantPicker";
 import { FullVideoPanel } from "./FullVideoPanel";
+import { savedMediaAI, saveMediaAI } from "./AssistPanel";
 
 type Props = {
   p: Project;
@@ -141,7 +142,12 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
   const [target, pick] = useState(""),
     [msg, say] = useState(""),
     [busy, wait] = useState(false);
-  const [imageAI, setImageAI] = useState("gemini");
+  const [imageAI, setImageAI] = useState<"gemini" | "grok">(savedMediaAI);
+  useEffect(() => {
+    const sync = () => setImageAI(savedMediaAI());
+    window.addEventListener("nuni-ai-select", sync);
+    return () => window.removeEventListener("nuni-ai-select", sync);
+  }, []);
   const [stop, setStop] = useState(false),
     stopping = useRef(false);
   const dialog = useRef<HTMLDialogElement>(null),
@@ -289,6 +295,17 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
     if (chosen[x.job] === x.id) delete chosen[x.job];
     save({ ...m, chosen, assets: m.assets.filter((v) => v.id !== x.id) });
   }
+  function resetMedia() {
+    if (
+      !confirm(
+        "현재 미디어 선택과 편집 프롬프트를 초기화하고 처음부터 다시 제작할까요? 이미 생성된 파일은 보관함에 유지됩니다.",
+      )
+    )
+      return;
+    save({ ...m, chosen: {}, edits: {} });
+    pick(jobs[0]?.key ?? "");
+    say("미디어 제작 상태를 초기화했습니다. 처음부터 다시 생성할 수 있습니다.");
+  }
   return (
     <div className="production">
       <Ribbon label="대상 · 진행" disabled={busy}>
@@ -310,6 +327,7 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
         <button onClick={() => dialog.current?.showModal()}>
           보관함 {m.assets.length}
         </button>
+        <button onClick={resetMedia}>처음부터 다시</button>
         <button
           onClick={() =>
             download(
@@ -564,7 +582,11 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
           <select
             aria-label="이미지 AI"
             value={imageAI}
-            onChange={(e) => setImageAI(e.target.value)}
+            onChange={(e) => {
+              const v = e.target.value as "gemini" | "grok";
+              setImageAI(v);
+              saveMediaAI(v);
+            }}
           >
             <option value="gemini">이미지 · Gemini</option>
             <option value="grok">이미지 · Grok</option>

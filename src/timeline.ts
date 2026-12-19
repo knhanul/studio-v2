@@ -102,39 +102,64 @@ export function sequence(
       b.mode === "full-video"
         ? jobs.filter((j) => j.scene === id && j.kind === "video")
         : [];
-    if (b.mode === "full-video" && sceneClips.length) {
-      const assets = sceneClips.map((j) => ({
-        job: j,
-        asset: selected(lib, j.key),
-        state: status(j, lib, jobs),
-      }));
-      const firstReady = assets.find((x) => x.asset)?.asset;
-      const missing = assets.filter((x) => !x.asset).length;
-      const review = assets.some((x) => x.state === "review");
-      const short = assets.some(
-        (x) =>
-          x.asset &&
-          Math.round(x.asset.seconds * 1000) + 150 < x.job.end - x.job.start,
-      );
-      const note = missing
-        ? `클립 ${missing}개 없음`
-        : short
-          ? "클립 길이 부족 · 확인 필요"
-          : review
-            ? "재검토 필요"
-            : "";
+    if (b.mode === "full-video") {
+      if (sceneClips.length) {
+        const assets = sceneClips.map((j) => ({
+          job: j,
+          asset: selected(lib, j.key),
+          state: status(j, lib, jobs),
+        }));
+        const firstReady = assets.find((x) => x.asset)?.asset;
+        const missing = assets.filter((x) => !x.asset).length;
+        const review = assets.some((x) => x.state === "review");
+        const short = assets.some((x) => {
+          if (!x.asset) return false;
+          const targetMs = x.job.end - x.job.start;
+          const actualMs = Math.round(x.asset.seconds * 1000);
+          return actualMs < targetMs * 0.5;
+        });
+        const note = missing
+          ? `클립 ${missing}개 없음`
+          : short
+            ? "클립 길이 부족 · 확인 필요"
+            : review
+              ? "재검토 필요"
+              : "";
+        return {
+          id,
+          key,
+          cut,
+          asset: firstReady,
+          note,
+          title: s.title,
+          start: s.startMs,
+          end: total,
+        };
+      }
       return {
         id,
         key,
         cut,
-        asset: firstReady,
-        note,
+        asset: undefined,
+        note: "미디어 없음",
         title: s.title,
         start: s.startMs,
         end: total,
       };
     }
-    const job = jobs.find((j) => j.key === id + "-" + s.kind)!;
+    const job = jobs.find((j) => j.key === id + "-" + s.kind);
+    if (!job) {
+      return {
+        id,
+        key,
+        cut,
+        asset: undefined,
+        note: "미디어 없음",
+        title: s.title,
+        start: s.startMs,
+        end: total,
+      };
+    }
     const state = status(job, lib, jobs);
     const image = selected(lib, id + "-image");
     const asset = state === "ready" ? selected(lib, job.key) : image;

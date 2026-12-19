@@ -14,7 +14,7 @@ import {
   validateFullVideo,
 } from "../src/fullVideo.ts";
 import { plan } from "../src/exportPlan.ts";
-import { defaults } from "../src/timeline.ts";
+import { defaults, sequence } from "../src/timeline.ts";
 
 const makeProject = (seconds, title = "테스트 작품") => ({
   version: 2,
@@ -256,4 +256,32 @@ test("extension and bridge keep REF_IMAGE_UNKNOWN for video and add textVideo wi
   assert.match(webDom, /REF_NOT_LAST/);
   const fvSrc = readFileSync("src/fullVideo.ts", "utf8");
   assert.doesNotMatch(fvSrc, /api\.x\.ai|XAI_API_KEY|Bearer\s+/i);
+});
+
+test("sequence never throws when full-video board scenes outnumber saved fullVideo clips", () => {
+  const p = makeProject(30);
+  const c = context(p, p.takes[0]);
+  const b1 = {
+    mode: "full-video",
+    clipSeconds: 10,
+    scenes: [{ startMs: 0, kind: "video", title: "장면1", visual: "호수", motion: "이동", mood: "고요" }],
+    style: "수채화",
+    ratio: "16:9",
+    source: "로컬",
+    signature: signature(c),
+    confirmed: true,
+  };
+  const fv = freshFullVideo(b1, c, 10);
+  const m = { ...freshMedia(), includeMusic: false, fullVideo: fv };
+  const b2 = {
+    ...b1,
+    scenes: [
+      b1.scenes[0],
+      { startMs: 15000, kind: "video", title: "장면2", visual: "숲", motion: "고정", mood: "여운" },
+    ],
+  };
+  const rows = sequence(b2, c.total, defaults(), m);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].id, "S02");
+  assert.equal(rows[1].note, "미디어 없음");
 });

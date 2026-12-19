@@ -57,7 +57,7 @@ export function plan({ project: p, options: o }: Request) {
             throw Error(c.id + " 동영상 클립을 먼저 등록하세요.");
           const targetMs = c.endMs - c.startMs;
           const actualMs = Math.round(a.seconds * 1000);
-          if (actualMs + 150 < targetMs)
+          if (actualMs < targetMs * 0.5)
             throw Error(
               c.id +
                 " 동영상 길이 부족 (" +
@@ -67,10 +67,15 @@ export function plan({ project: p, options: o }: Request) {
                 "초) · 추가 생성 또는 구간을 조정하세요.",
             );
           const sceneRow = rows[c.sceneIndex] ?? rows[0];
+          const slightlyShort = actualMs < targetMs;
           return {
             id: c.id,
             key: sceneRow.key,
-            cut: { ...sceneRow.cut, mode: "hold" as const, start: c.startMs },
+            cut: {
+              ...sceneRow.cut,
+              mode: (slightlyShort ? "auto" : "hold") as "auto" | "hold",
+              start: c.startMs,
+            },
             asset: a,
             note: "",
             title: c.id + " " + (c.excerpt || sceneRow.title).slice(0, 32),
@@ -111,7 +116,7 @@ export function plan({ project: p, options: o }: Request) {
     if (!lib || !music || music.kind !== "music" || music.seconds <= 0)
       throw Error("BGM을 등록하거나 음악 포함을 해제하세요.");
     const jobs = tasks(b, total, lib);
-    if (status(jobs.at(-1)!, lib, jobs) !== "ready")
+    if (b.mode !== "full-video" && status(jobs.at(-1)!, lib, jobs) !== "ready")
       throw Error("미디어 제작에서 BGM을 재검토하세요.");
   }
   const width = b.ratio === "16:9" ? (o.size * 16) / 9 : o.size,

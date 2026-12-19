@@ -17,7 +17,34 @@ import { GuidePanel, Reader } from "./GuidePanel";
 import { AISettings } from "./AssistPanel";
 import { Sync } from "./Sync";
 import { Editor } from "./Editor";
-import React, { useState as state, useEffect, useRef } from "react";
+import React, { Component, useState as state, useEffect, useRef, type ReactNode } from "react";
+class SurfaceError extends Component<
+  { children: ReactNode; resetKey: string; onBack: () => void },
+  { error: Error | null }
+> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  componentDidUpdate(prev: { resetKey: string }) {
+    if (prev.resetKey !== this.props.resetKey && this.state.error)
+      this.setState({ error: null });
+  }
+  render() {
+    if (this.state.error)
+      return (
+        <div className="mediaGate" role="alert">
+          <strong>화면 오류</strong>
+          <h2>이 단계를 표시하는 중 오류가 발생했습니다.</h2>
+          <p>{this.state.error.message}</p>
+          <button className="dark" onClick={this.props.onBack}>
+            이전 단계로 돌아가기
+          </button>
+        </div>
+      );
+    return this.props.children;
+  }
+}
 import { createRoot } from "react-dom/client";
 import {
   fresh,
@@ -727,6 +754,10 @@ function Studio({
           </div>
           <Tools.Provider value={slot}>
             <div className="surface" key={tab}>
+              <SurfaceError
+                resetKey={tab + "-" + p.active}
+                onBack={() => go(Math.max(0, tab - 1))}
+              >
               {tab === 7 && take ? (
                 <ExportPanel
                   onRendered={rendered}
@@ -1405,6 +1436,7 @@ function Studio({
                   </aside>
                 </div>
               )}
+              </SurfaceError>
             </div>
             {tab < 4 && tab !== 2 && take && !frozen && (
               <footer>

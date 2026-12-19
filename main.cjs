@@ -121,7 +121,7 @@ async function connectAI(event, action, id, prompt, audio) {
           (action === "video"
             ? "기준 이미지 한 장과 요청문을 보냅니다."
             : action === "text-video"
-              ? "기준 이미지 없이 텍스트만으로 동영상을 요청합니다(Grok 구독 사용량이 차감될 수 있습니다)."
+              ? "기준 이미지 없이 텍스트만으로 동영상을 요청합니다(선택한 AI 구독 사용량이 차감될 수 있습니다)."
               : "요청문을 보냅니다.") +
           " 현재 대화 및 계정의 사용량을 확인하세요.\n\n" +
           String(prompt).slice(0, 700),

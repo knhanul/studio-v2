@@ -1,4 +1,4 @@
-import { direction } from "./art.ts";
+import { assemblePrompt, direction, type Art } from "./art.ts";
 import { sid, sceneCues, type Board, type Context } from "./board.ts";
 import type { Asset, Library } from "./media.ts";
 
@@ -64,7 +64,36 @@ export type FullVideoState = {
   attempts: Record<string, ClipAttempt>;
   pausedReason?: string;
   testAccepted?: boolean;
+  boardStamp?: string;
 };
+
+export function boardStampOf(b: Board) {
+  return JSON.stringify([
+    b.ratio,
+    b.style,
+    b.art ?? null,
+    b.clipSeconds ?? 10,
+    b.scenes.map((s) => [s.startMs, s.kind, s.title, s.visual, s.motion, s.mood]),
+  ]);
+}
+
+export function clipsMatchBoard(
+  fv: FullVideoState,
+  b: Board,
+  total: number,
+) {
+  if (!fv.clips.length) return false;
+  if (fv.clipSeconds !== (b.clipSeconds ?? 10)) return false;
+  if (fv.clips[0].startMs !== 0 || fv.clips.at(-1)?.endMs !== total)
+    return false;
+  for (let i = 0; i < b.scenes.length; i++) {
+    const sc = fv.clips.filter((c) => c.sceneIndex === i);
+    const endMs = b.scenes[i + 1]?.startMs ?? total;
+    if (!sc.length || sc[0].startMs !== b.scenes[i].startMs || sc.at(-1)!.endMs !== endMs)
+      return false;
+  }
+  return fv.clips.every((c) => c.sceneIndex >= 0 && c.sceneIndex < b.scenes.length);
+}
 
 export const CLIP_SECOND_CHOICES = [5, 6, 8, 10, 15] as const;
 
@@ -96,14 +125,21 @@ export function composeClipPrompt(
   brief: DirectorBrief,
   clip: Omit<ClipPlan, "koNote" | "grokPrompt">,
   prev?: ClipPlan,
+  art?: Art,
 ) {
-  const style = brief.style.trim() || "cinematic calm natural aesthetics";
+  const noPerson = art?.subject === 4 || !clip.hasCharacters;
+  const styleDirective = art
+    ? assemblePrompt(art, "text-to-video", {
+        hasCharacters: !noPerson,
+        extraStyle: brief.style,
+      })
+    : brief.style.trim() || "cinematic calm natural aesthetics";
   const contLine =
     clip.continuity === "continuous" && prev?.endState
       ? `이전 클립 종료 상태(${prev.endState})에서 자연스럽게 이어 시작하세요.`
       : "독립된 새로운 시선으로 장면을 열어 주세요.";
   const charLine =
-    clip.hasCharacters && brief.characters.trim()
+    !noPerson && brief.characters.trim()
       ? `등장인물 설정 · ${brief.characters.trim()}`
       : "";
 
@@ -125,7 +161,7 @@ export function composeClipPrompt(
     brief.theme.trim() ? `Theme: ${brief.theme.trim()}.` : "",
     brief.era.trim() ? `Era: ${brief.era.trim()}.` : "",
     brief.setting.trim() ? `Setting: ${brief.setting.trim()}.` : "",
-    `Visual style: ${style}.`,
+    `Visual style & direction: ${styleDirective}.`,
     `Lighting & palette: ${clip.lighting || brief.lighting}.`,
     `Pace & mood: ${brief.pace || "slow, contemplative"}.`,
     clip.continuity === "continuous" && prev?.endState
@@ -247,7 +283,7 @@ export function planClips(
         hasCharacters,
         continuity,
       };
-      const built = composeClipPrompt(brief, core, prev);
+      const built = composeClipPrompt(brief, core, prev, b.art);
       result.push({
         ...core,
         koNote: old?.koNote || built.koNote,
@@ -274,6 +310,7 @@ export function freshFullVideo(
     brief,
     clips: planClips(b, c, clipSeconds, brief),
     attempts: {},
+    boardStamp: boardStampOf(b),
   };
 }
 

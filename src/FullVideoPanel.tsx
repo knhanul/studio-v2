@@ -12,6 +12,8 @@ import {
 } from "./media.ts";
 import {
   CLIP_SECOND_CHOICES,
+  boardStampOf,
+  clipsMatchBoard,
   composeClipPrompt,
   freshFullVideo,
   fullVideoSummary,
@@ -24,6 +26,7 @@ import {
 } from "./fullVideo.ts";
 import { clock, type Project } from "./model.ts";
 import { Ribbon } from "./Ribbon";
+import { savedMediaAI, saveMediaAI } from "./AssistPanel";
 
 type Props = {
   p: Project;
@@ -104,9 +107,17 @@ export function FullVideoPanel({
     [p.title, p.body, p.author, p.guide, t.cues, t.seconds],
   );
   const m = t.media ?? freshMedia();
+  const currentStamp = useMemo(() => boardStampOf(b), [b]);
+  const boardChanged =
+    !!m.fullVideo &&
+    ((!!m.fullVideo.boardStamp && m.fullVideo.boardStamp !== currentStamp) ||
+      !clipsMatchBoard(m.fullVideo, b, total));
   const fv: FullVideoState = useMemo(
-    () => m.fullVideo ?? freshFullVideo(b, ctx, b.clipSeconds ?? 10),
-    [m.fullVideo, b, ctx],
+    () =>
+      !m.fullVideo || boardChanged
+        ? freshFullVideo(b, ctx, b.clipSeconds ?? 10)
+        : m.fullVideo,
+    [m.fullVideo, boardChanged, b, ctx],
   );
   const clips = fv.clips;
   const jobs = useMemo(() => tasks(b, total, { ...m, fullVideo: fv }), [b, total, m, fv]);
@@ -117,7 +128,14 @@ export function FullVideoPanel({
 
   const [target, pick] = useState(clips[0]?.id ?? "");
   const [msg, say] = useState("");
-  const [grokState, setGrokState] = useState("미확인");
+  const [videoAI, setVideoAI] = useState<"gemini" | "grok">(savedMediaAI);
+  const aiLabel = videoAI === "grok" ? "Grok" : "Gemini";
+  const [aiState, setAiState] = useState("미확인");
+  useEffect(() => {
+    const sync = () => setVideoAI(savedMediaAI());
+    window.addEventListener("nuni-ai-select", sync);
+    return () => window.removeEventListener("nuni-ai-select", sync);
+  }, []);
   const [busy, wait] = useState(false);
   const [stop, setStop] = useState(false);
   const stopping = useRef(false);
@@ -135,10 +153,41 @@ export function FullVideoPanel({
     ? jobs.find((j) => j.key === activeClip.id)
     : undefined;
 
-  // Ensure initial fullVideo state is persisted once entered.
+  // Ensure initial fullVideo state is persisted and auto-reset clip plan when storyboard changes.
   useEffect(() => {
-    if (!m.fullVideo) save({ ...m, fullVideo: fv });
-  }, [m.fullVideo]);
+    if (!m.fullVideo) {
+      save({ ...m, fullVideo: fv });
+    } else if (boardChanged) {
+      const nextChosen = { ...m.chosen };
+      for (const k of Object.keys(nextChosen)) {
+        if (k !== "BGM") delete nextChosen[k];
+      }
+      save({ ...m, chosen: nextChosen, fullVideo: fv });
+      if (fv.clips[0]) pick(fv.clips[0].id);
+      say(
+        "스토리보드 변경을 반영해 클립 계획을 처음부터 다시 구성했습니다. 이전 파일은 보관함에 유지됩니다.",
+      );
+    } else if (!m.fullVideo.boardStamp) {
+      save({ ...m, fullVideo: { ...m.fullVideo, boardStamp: currentStamp } });
+    }
+  }, [m.fullVideo, boardChanged, currentStamp]);
+
+  function resetAll() {
+    if (
+      !confirm(
+        "현재 스토리보드 기준으로 미디어 제작을 처음부터 다시 시작할까요? 이미 생성된 파일은 보관함에 유지됩니다.",
+      )
+    )
+      return;
+    const fresh = freshFullVideo(b, ctx, b.clipSeconds ?? 10);
+    const nextChosen = { ...m.chosen };
+    for (const k of Object.keys(nextChosen)) {
+      if (k !== "BGM") delete nextChosen[k];
+    }
+    save({ ...m, chosen: nextChosen, fullVideo: fresh });
+    if (fresh.clips[0]) pick(fresh.clips[0].id);
+    say("미디어 제작 상태를 초기화했습니다. 처음부터 다시 생성할 수 있습니다.");
+  }
 
   function working(v: boolean) {
     wait(v);
@@ -152,7 +201,7 @@ export function FullVideoPanel({
   function updateBrief(delta: Partial<DirectorBrief>) {
     const brief = { ...fv.brief, ...delta };
     const nextClips = clips.map((c, i) => {
-      const built = composeClipPrompt(brief, c, clips[i - 1]);
+      const built = composeClipPrompt(brief, c, clips[i - 1], b.art);
       return { ...c, ...built };
     });
     updateFv({ ...fv, brief, clips: nextClips });
@@ -176,25 +225,25 @@ export function FullVideoPanel({
       if (c.id !== id) return c;
       const merged = { ...c, ...delta };
       if (!rebuild) return merged;
-      const built = composeClipPrompt(fv.brief, merged, clips[i - 1]);
+      const built = composeClipPrompt(fv.brief, merged, clips[i - 1], b.art);
       return { ...merged, ...built };
     });
     updateFv({ ...fv, clips: nextClips });
   }
 
-  async function checkGrok() {
+  async function checkAI() {
     if (!window.nuniAI) {
-      setGrokState("단독 HTML (수동 모드)");
-      say("자동 연결은 Electron 앱에서만 사용할 수 있습니다. 프롬프트를 복사해 Grok Imagine에서 직접 제작 후 파일을 가져오세요.");
+      setAiState("단독 HTML (수동 모드)");
+      say("자동 연결은 Electron 앱에서만 사용할 수 있습니다. 프롬프트를 복사해 원하는 동영상 AI에서 직접 제작 후 파일을 가져오세요.");
       return;
     }
     working(true);
     try {
-      const res = await window.nuniAI.request("check-text-video", "grok");
-      setGrokState(res.includes("완료") ? "연결됨 (textVideo 지원)" : "업데이트/확인 필요");
+      const res = await window.nuniAI.request("check-text-video", videoAI);
+      setAiState(res.includes("완료") ? `${aiLabel} 연결됨` : "업데이트/확인 필요");
       say(res);
     } catch (e) {
-      setGrokState("연결 안 됨");
+      setAiState(`${aiLabel} 연결 안 됨`);
       say(String(e));
     } finally {
       working(false);
@@ -284,7 +333,7 @@ export function FullVideoPanel({
         const att = state.attempts[clip.id];
         if (!forceRegen && already && already.seconds > 0) continue;
         if (!forceRegen && att?.status === "uncertain") {
-          const reason = `${clip.id} 요청 결과가 불분명합니다. Grok 탭에서 생성 여부를 먼저 확인하세요.`;
+          const reason = `${clip.id} 요청 결과가 불분명합니다. ${aiLabel} 탭에서 생성 여부를 먼저 확인하세요.`;
           state = {
             ...state,
             pausedReason: reason,
@@ -303,12 +352,12 @@ export function FullVideoPanel({
           },
         };
         updateFv(state, lib);
-        say(`${clip.id} · Grok 구독에 텍스트 전용 동영상 생성을 요청 중입니다...`);
+        say(`${clip.id} · ${aiLabel}에 텍스트 전용 동영상 생성을 요청 중입니다...`);
 
         try {
           const data = await window.nuniAI.request(
             "text-video",
-            "grok",
+            videoAI,
             clip.grokPrompt,
           );
           const ext =
@@ -322,7 +371,7 @@ export function FullVideoPanel({
             clip,
             data,
             `${clip.id}-${lib.assets.length + 1}.${ext}`,
-            "grok-text-video",
+            `${videoAI}-text-video`,
           );
           lib = res.lib;
           state = res.state;
@@ -365,7 +414,7 @@ export function FullVideoPanel({
   async function runTrial() {
     trialDialog.current?.close();
     if (!window.nuniAI) {
-      say("단독 HTML에서는 시험 프롬프트를 복사해 Grok Imagine에서 직접 시험하세요.");
+      say("단독 HTML에서는 시험 프롬프트를 복사해 원하는 동영상 AI에서 직접 시험하세요.");
       return;
     }
     const tests = trialClips(fv.brief.ratio, fv.clipSeconds);
@@ -373,13 +422,13 @@ export function FullVideoPanel({
     let savedCount = 0;
     try {
       for (const tc of tests) {
-        say(`${tc.id} 시험 동영상 생성을 요청 중입니다 (기준 이미지 없음)...`);
+        say(`${tc.id} · ${aiLabel} 시험 동영상 생성을 요청 중입니다 (기준 이미지 없음)...`);
         const data = await window.nuniAI.request(
           "text-video",
-          "grok",
+          videoAI,
           tc.grokPrompt,
         );
-        download(`${tc.id}-grok-trial.mp4`, data);
+        download(`${tc.id}-${videoAI}-trial.mp4`, data);
         savedCount++;
       }
       say(`시험 동영상 ${savedCount}개 생성·저장 완료. 실제 파일 길이와 A→B 경계, 화풍 일관성을 확인하세요.`);
@@ -501,9 +550,24 @@ export function FullVideoPanel({
         <button onClick={() => setBriefOpen((v) => !v)}>
           {briefOpen ? "공통 연출 닫기" : "공통 연출 설정"}
         </button>
+        <button onClick={resetAll}>처음부터 다시</button>
       </Ribbon>
-      <Ribbon label="Grok 일괄 제작" disabled={false}>
-        <button disabled={busy} onClick={checkGrok}>
+      <Ribbon label="AI 일괄 제작" disabled={false}>
+        <select
+          aria-label="동영상 제작 AI"
+          disabled={busy}
+          value={videoAI}
+          onChange={(e) => {
+            const v = e.target.value as "gemini" | "grok";
+            setVideoAI(v);
+            saveMediaAI(v);
+            setAiState("미확인");
+          }}
+        >
+          <option value="gemini">Gemini</option>
+          <option value="grok">Grok</option>
+        </select>
+        <button disabled={busy} onClick={checkAI}>
           연결 확인
         </button>
         <button
@@ -588,8 +652,8 @@ export function FullVideoPanel({
           <div><b>{summary.progressPct.toFixed(0)}%</b></div>
         </div>
         <div>
-          <small style={{ opacity: 0.7 }}>Grok 연결 상태</small>
-          <div><b>{grokState}</b></div>
+          <small style={{ opacity: 0.7 }}>AI 연결 상태</small>
+          <div><b>{aiState}</b></div>
         </div>
       </div>
 
@@ -600,7 +664,7 @@ export function FullVideoPanel({
       <div className="mediaNotice" role="status">
         {msg ||
           fv.pausedReason ||
-          "기준 이미지 없이 Grok 구독으로 모든 클립을 순차 생성합니다. 개발자 API나 API 키는 사용하지 않습니다."}
+          "기준 이미지 없이 선택한 AI(Gemini · Grok) 또는 프롬프트 복사로 모든 클립을 순차 생성합니다."}
         {busy && (
           <button
             disabled={stop}
@@ -730,7 +794,7 @@ export function FullVideoPanel({
               ) : (
                 <p>
                   {activeAttempt?.status === "uncertain"
-                    ? "이전 요청 결과가 불확실합니다. Grok 탭을 확인한 뒤 파일을 가져오거나 직접 확인하세요."
+                    ? `이전 요청 결과가 불확실합니다. ${aiLabel} 탭을 확인한 뒤 파일을 가져오거나 직접 확인하세요.`
                     : "아직 등록된 동영상이 없습니다."}
                 </p>
               )}
@@ -824,7 +888,7 @@ export function FullVideoPanel({
             />
 
             <div className="row">
-              <b>Grok 전달 프롬프트 (텍스트 전용 · 대사/자막/BGM 제외)</b>
+              <b>AI 전달 프롬프트 (텍스트 전용 · 대사/자막/BGM 제외)</b>
               <div className="inlineBtns">
                 <button onClick={() => copy(activeClip.grokPrompt)}>
                   프롬프트 복사
@@ -835,7 +899,7 @@ export function FullVideoPanel({
               </div>
             </div>
             <textarea
-              aria-label="Grok 전달 프롬프트"
+              aria-label="AI 전달 프롬프트"
               value={activeClip.grokPrompt}
               onChange={(e) =>
                 updateClip(activeClip.id, { grokPrompt: e.target.value })
@@ -846,20 +910,14 @@ export function FullVideoPanel({
 
         {/* Right: Quick guide / fallback */}
         <fieldset disabled={busy} className="artDirection">
-          <h2>Grok 구독 안내</h2>
+          <h2>전체 동영상 제작 안내</h2>
           <p style={{ fontSize: 12, lineHeight: 1.5 }}>
-            • xAI 개발자 API / API 키를 사용하지 않습니다.
-            <br />• 기준 이미지 생성 단계가 완전히 생략됩니다(0건).
+            • 기준 이미지 생성 단계를 생략하고 텍스트만으로 모든 장면을
+            동영상으로 제작합니다(이미지 작업 0건).
+            <br />• 상단에서 <b>Gemini</b> 또는 <b>Grok</b>을 선택해 자동
+            요청하거나, 프롬프트를 복사해 원하는 외부 동영상 AI에서 생성 후
+            <b> 파일 가져오기</b>로 등록할 수 있습니다.
             <br />• 생성 동영상의 자체 음성은 최종 출력 시 자동 음소거됩니다.
-            <br />• 자동 연결이 안 될 때는 프롬프트를 복사해{" "}
-            <a
-              href="https://grok.com/imagine"
-              target="_blank"
-              rel="noreferrer"
-            >
-              grok.com/imagine
-            </a>
-            에서 생성 후 파일로 가져오세요.
           </p>
           <hr />
           <h2>현재 상태 요약</h2>
@@ -926,12 +984,13 @@ export function FullVideoPanel({
       {/* 2-clip verification trial dialog */}
       <dialog ref={trialDialog} className="sync">
         <div className="row">
-          <h2>Grok 구독 시험 영상 제작 (2클립)</h2>
+          <h2>시험 영상 제작 (2클립)</h2>
           <button onClick={() => trialDialog.current?.close()}>닫기</button>
         </div>
         <p style={{ fontSize: 13 }}>
-          예상 요청 수: <b>2건</b> (텍스트 전용 동영상 A → B). 구독 사용량이
-          차감될 수 있으며, xAI 개발자 API는 호출하지 않습니다.
+          예상 요청 수: <b>2건</b> (텍스트 전용 동영상 A → B · 선택 AI:{" "}
+          <b>{aiLabel}</b>). 구독 사용량이 차감될 수 있으며 별도 API 키는
+          사용하지 않습니다.
         </p>
         <textarea
           readOnly
@@ -945,7 +1004,7 @@ export function FullVideoPanel({
             시험 지시문 복사
           </button>
           <button className="primary" onClick={runTrial}>
-            구독으로 2클립 시험 시작
+            {aiLabel}으로 2클립 시험 시작
           </button>
         </div>
       </dialog>

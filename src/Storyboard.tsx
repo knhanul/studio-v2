@@ -435,7 +435,7 @@ export function Storyboard({
                   subjects[art.subject][0],
                   energies[art.energy][0],
                 ].join(" · ")
-              : "상단 화풍 갤러리에서 선택 가능"}
+              : "상단 영상 스타일 갤러리에서 선택 가능"}
           </div>
           <fieldset className="modeChoice" style={{ border: "1px solid var(--line, #cbd5e1)", borderRadius: 8, padding: "8px 10px", marginBottom: 10 }}>
             <legend style={{ fontSize: 12, fontWeight: 700, padding: "0 4px" }}>제작 방식</legend>
@@ -455,7 +455,7 @@ export function Storyboard({
                 checked={mode === "full-video"}
                 onChange={() => switchMode("full-video")}
               />
-              <span>전체 동영상 제작 · Grok 구독</span>
+              <span>전체 동영상 제작</span>
             </label>
             {mode === "full-video" && (
               <div style={{ marginTop: 8, fontSize: 12 }}>
@@ -508,6 +508,9 @@ export function Storyboard({
             <ArtPicker
               value={art}
               existing={!!b}
+              contextText={[p.title, p.body, c.guide?.theme, c.guide?.direction, style]
+                .filter(Boolean)
+                .join(" ")}
               apply={(next) => {
                 if (b) store({ ...b, art: next, confirmed: false });
                 else saveArt(next);
