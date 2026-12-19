@@ -115,3 +115,23 @@ test("timeline mute bits isolate narration, music and atmosphere without changin
     );
   assert.deepEqual(all.out, mixAudio(v, bg, rows, m).out);
 });
+test("quiet voice with brief peak still boosts and loud mastered BGM is tamed", () => {
+  const quietVoice = new Float32Array(rate * 6).fill(0.05);
+  quietVoice[100] = 0.65; // single breath/pop peak
+  const loudBg = new Float32Array(4800).fill(0.6);
+  const m = {
+    ...defaults(),
+    volume: 10,
+    fadeIn: 0,
+    fadeOut: 0,
+    sound: freshSound(),
+  };
+  const { voice } = envelope(quietVoice, m.sound);
+  assert(voice >= 2, `expected quiet voice boost >= 2x, got ${voice}`);
+  const voiceOnly = mixAudio(quietVoice, loudBg, rows, m, true, 6);
+  const musicOnly = mixAudio(quietVoice, loudBg, rows, m, true, 5);
+  assert(
+    Math.abs(voiceOnly.out[rate]) > Math.abs(musicOnly.out[rate]) * 3,
+    "narration should stay clearly louder than mastered BGM",
+  );
+});

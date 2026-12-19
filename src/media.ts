@@ -1,6 +1,10 @@
 import { type Comparison, validateComparison } from "./variants.ts";
 import { direction, artKey } from "./art.ts";
 import { sid, type Board } from "./board.ts";
+import {
+  validateFullVideo,
+  type FullVideoState,
+} from "./fullVideo.ts";
 export type Kind = "image" | "video" | "music";
 export const labels = { image: "이미지", video: "동영상", music: "배경음악" };
 export type Asset = {
@@ -19,6 +23,7 @@ export type Asset = {
 };
 export type Library = {
   comparison?: Comparison;
+  fullVideo?: FullVideoState;
   style: string;
   music: string;
   includeMusic: boolean;
@@ -63,6 +68,7 @@ const allowed = {
 export const accept = (k: Kind) => allowed[k].join(",");
 export function validateLibrary(m: Library) {
   if (m?.comparison !== undefined) validateComparison(m.comparison);
+  if (m?.fullVideo !== undefined) validateFullVideo(m.fullVideo);
   const str = (x: unknown) => typeof x === "string";
   if (
     !m ||
@@ -156,6 +162,82 @@ export function withAccent(b: Board, m: Library, value: string) {
     : { ...m, style: value };
 }
 export function tasks(b: Board, total: number, m: Library): Job[] {
+  if (b.mode === "full-video") {
+    const list: Job[] = [];
+    const clips = m.fullVideo?.clips ?? [];
+    if (clips.length) {
+      for (const c of clips) {
+        const basis = JSON.stringify([c.id, "video", c.grokPrompt, c.sceneId]);
+        list.push({
+          key: c.id,
+          scene: c.sceneId,
+          kind: "video",
+          start: c.startMs,
+          end: c.endMs,
+          label: c.id + " 동영상",
+          ref: "",
+          basis,
+          prompt: m.edits[basis] ?? c.grokPrompt,
+        });
+      }
+    } else {
+      b.scenes.forEach((s, i) => {
+        const scene = sid(i),
+          key = scene + "-C01",
+          end = b.scenes[i + 1]?.startMs ?? total;
+        const base = [
+          "Create a " +
+            Math.max(1, Math.round((end - s.startMs) / 1000)) +
+            "-second silent cinematic video clip in " +
+            b.ratio +
+            " aspect ratio directly from text (no reference image required).",
+          "Style: " + [direction(b.style, b.art), accent(b, m)].filter(Boolean).join(" · "),
+          "Scene: " + s.visual,
+          s.motion ? "Motion: " + s.motion : "",
+          s.mood ? "Mood: " + s.mood : "",
+          "STRICT: No dialogue, no subtitles, no on-screen text, no background music.",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        const basis = JSON.stringify([key, "video", base, scene]);
+        list.push({
+          key,
+          scene,
+          kind: "video",
+          start: s.startMs,
+          end,
+          label: key + " 동영상",
+          ref: "",
+          basis,
+          prompt: m.edits[basis] ?? base,
+        });
+      });
+    }
+    if (m.includeMusic) {
+      const base = [
+        "낭송 영상용 연주곡을 생성하세요. 보컬, 대사, 가사 없이 제작합니다.",
+        m.music,
+        "목표 길이 " + (total / 1000).toFixed(3) + "초.",
+        "시간별 정서 변화",
+        ...b.scenes.map(
+          (s) => (s.startMs / 1000).toFixed(2) + "초 · " + (s.mood || s.title),
+        ),
+      ].join("\n");
+      const basis = JSON.stringify(["music", base]);
+      list.push({
+        key: "BGM",
+        scene: "BGM",
+        kind: "music",
+        label: "BGM 배경음악",
+        start: 0,
+        end: total,
+        ref: "",
+        basis,
+        prompt: m.edits[basis] ?? base,
+      });
+    }
+    return list;
+  }
   const style = [direction(b.style, b.art), accent(b, m)]
     .filter(Boolean)
     .join(" · ");

@@ -42,16 +42,60 @@ export function plan({ project: p, options: o }: Request) {
     );
   const fps = 30,
     frames = Math.ceil((total * fps) / 1000);
-  const clips = rows.map((r, i) => {
-    const first = Math.round((r.start * fps) / 1000),
-      end = i === rows.length - 1 ? frames : Math.round((r.end * fps) / 1000);
-    const a = r.asset!;
-    if (end <= first)
-      throw Error(r.id + " 장면을 한 프레임 이상으로 늘려 주세요.");
-    if (a.kind !== b.scenes[i].kind || (a.kind === "video" && a.seconds <= 0))
-      throw Error(r.id + " 파일을 확인하세요.");
-    return { ...r, asset: a, first, count: end - first };
-  });
+  const clips =
+    b.mode === "full-video" && lib?.fullVideo?.clips?.length
+      ? lib.fullVideo.clips.map((c, i, arr) => {
+          const first = Math.round((c.startMs * fps) / 1000),
+            end =
+              i === arr.length - 1
+                ? frames
+                : Math.round((c.endMs * fps) / 1000);
+          const a = selected(lib, c.id);
+          if (end <= first)
+            throw Error(c.id + " 클립을 한 프레임 이상으로 늘려 주세요.");
+          if (!a || a.kind !== "video" || a.seconds <= 0)
+            throw Error(c.id + " 동영상 클립을 먼저 등록하세요.");
+          const targetMs = c.endMs - c.startMs;
+          const actualMs = Math.round(a.seconds * 1000);
+          if (actualMs + 150 < targetMs)
+            throw Error(
+              c.id +
+                " 동영상 길이 부족 (" +
+                (actualMs / 1000).toFixed(2) +
+                "초 / 목표 " +
+                (targetMs / 1000).toFixed(2) +
+                "초) · 추가 생성 또는 구간을 조정하세요.",
+            );
+          const sceneRow = rows[c.sceneIndex] ?? rows[0];
+          return {
+            id: c.id,
+            key: sceneRow.key,
+            cut: { ...sceneRow.cut, mode: "hold" as const, start: c.startMs },
+            asset: a,
+            note: "",
+            title: c.id + " " + (c.excerpt || sceneRow.title).slice(0, 32),
+            start: c.startMs,
+            end: c.endMs,
+            min: c.startMs,
+            max: c.endMs,
+            first,
+            count: end - first,
+          };
+        })
+      : rows.map((r, i) => {
+          const first = Math.round((r.start * fps) / 1000),
+            end =
+              i === rows.length - 1 ? frames : Math.round((r.end * fps) / 1000);
+          const a = r.asset!;
+          if (end <= first)
+            throw Error(r.id + " 장면을 한 프레임 이상으로 늘려 주세요.");
+          if (
+            a.kind !== b.scenes[i].kind ||
+            (a.kind === "video" && a.seconds <= 0)
+          )
+            throw Error(r.id + " 파일을 확인하세요.");
+          return { ...r, asset: a, first, count: end - first };
+        });
   if (o.captions) {
     if (mix.position === "off")
       throw Error("타임라인에서 자막 위치를 선택하세요.");

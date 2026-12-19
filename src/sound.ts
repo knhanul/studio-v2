@@ -26,11 +26,16 @@ export type Sound = {
   scenes: Record<string, Layer>;
 };
 export const freshSound = (): Sound => ({
-  duck: 65,
+  duck: 75,
   restore: 600,
   normalize: true,
   scenes: {},
 });
+export const audioPresets = [
+  { label: "낭송 강조 (추천)", volume: 6, duck: 80, normalize: true },
+  { label: "균형", volume: 10, duck: 70, normalize: true },
+  { label: "음악 강조", volume: 16, duck: 50, normalize: true },
+] as const;
 export const plain = (): Layer => ({
   bed: "main",
   ambient: "none",
@@ -93,7 +98,9 @@ export function envelope(v: Float32Array, s: Sound) {
     Math.min(high * 0.32, Math.max(q(0.08) * 2.1, high * 0.075)),
   );
   const voice =
-    s.normalize && high > 0.004 ? Math.min(3, 0.19 / high, 0.88 / peak) : 1;
+    s.normalize && high > 0.004
+      ? Math.min(5, 0.24 / high, 1.35 / Math.max(peak, 0.001))
+      : 1;
   const curve = new Float32Array(levels.length);
   let reduction = 0;
   for (let i = 0; i < levels.length; i++) {
@@ -162,6 +169,20 @@ export function mixAudio(
   const n = v.length / 2,
     total = n / rate,
     bl = (bg?.length ?? 0) / 2;
+  let bgScale = 1;
+  if (sound.normalize && bg && bg.length >= 2) {
+    const bgLevels = new Float32Array(Math.ceil(bg.length / (2 * step)));
+    for (let b = 0; b < bgLevels.length; b++) {
+      let sum = 0;
+      const start = b * step * 2,
+        end = Math.min(bg.length, (b + 1) * step * 2);
+      for (let j = start; j < end; j++) sum += bg[j] * bg[j];
+      bgLevels[b] = Math.sqrt(sum / Math.max(1, end - start));
+    }
+    const sortedBg = bgLevels.slice().sort();
+    const bgRms = sortedBg[Math.floor(sortedBg.length * 0.95)] || 0;
+    if (bgRms > 0.22) bgScale = 0.22 / bgRms;
+  }
   const out = new Int16Array(v.length);
   let seed = 1917,
     low = 0,
@@ -237,7 +258,7 @@ export function mixAudio(
       const j = i * 2 + c;
       const track =
         l.bed === "main" && bg && bl && (m.repeat || i < bl)
-          ? bg[(i % bl) * 2 + c]
+          ? bg[(i % bl) * 2 + c] * bgScale
           : syn;
       out[j] = Math.round(
         32767 *

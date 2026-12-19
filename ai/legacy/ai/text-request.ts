@@ -56,6 +56,14 @@ export function webVideoNotReady(site: WebSiteConfig, s: WebAiStatus): string | 
   return null;
 }
 
+/** 텍스트 전용 동영상 요청 전 확인 (전체 동영상 모드): 글 요청 확인 + textVideo 기능(확장 1.0.8·탭 새로고침) */
+export function webTextVideoNotReady(site: WebSiteConfig, s: WebAiStatus): string | null {
+  const why = webNotReady(site, s);
+  if (why) return why;
+  if (!s.canTextVideo) return `${site.label} 확장이 텍스트 전용 동영상 요청을 지원하지 않는 예전 버전입니다(NUNI Studio Connector 1.0.8 이상 필요). AI 연결에서 「확장 폴더 열기」로 새 버전을 꺼내 Chrome 확장 페이지에서 ↻ 새로고침하고, ${site.label} 탭도 새로고침해 주세요.`;
+  return null;
+}
+
 export function makeWebAdapter(site: WebSiteConfig, conn: () => WebConnection): TextAdapter {
   const checkWith = (fn: typeof webNotReady) => async () => {
     try { return fn(site, await conn().getStatus()); } catch (e) { return `${site.label} 연결 상태를 확인하지 못했습니다: ${e instanceof Error ? e.message : String(e)}`; }
@@ -65,10 +73,11 @@ export function makeWebAdapter(site: WebSiteConfig, conn: () => WebConnection): 
     web: true,
     ...(site.images ? {image: true, checkImage: checkWith(webImageNotReady)} : {}),
     ...(site.videos ? {video: true, checkVideo: checkWith(webVideoNotReady)} : {}),
+    ...(site.textVideos ? {textVideo: true, checkTextVideo: checkWith(webTextVideoNotReady)} : {}),
     check: checkWith(webNotReady),
     async ask(prompt, o) {
-      const media = o.mode === 'image' || o.mode === 'video' ? o.mode : null;
-      const limit = media === 'video' ? VIDEO_REQUEST_TIMEOUT_MS : media === 'image' ? IMAGE_REQUEST_TIMEOUT_MS : TEXT_REQUEST_TIMEOUT_MS;
+      const media = o.mode === 'image' || o.mode === 'video' || o.mode === 'text-video' ? o.mode : null;
+      const limit = media === 'video' || media === 'text-video' ? VIDEO_REQUEST_TIMEOUT_MS : media === 'image' ? IMAGE_REQUEST_TIMEOUT_MS : TEXT_REQUEST_TIMEOUT_MS;
       const r = await conn().ask(prompt, {jobId: o.jobId ?? '', timeoutMs: o.timeoutMs ?? limit, signal: o.signal, onSent: o.onSent, onProgress: o.onProgress, ...(media ? {mode: media, sceneId: o.sceneId, projectId: o.projectId} : {})});
       return {ok: r.ok, message: r.message, text: r.text, codeBlocks: r.codeBlocks, sendState: r.sendState, code: r.code, partialText: r.partialText, diagnostics: r.diagnostics, reply: r.partialText?.slice(0, 300), ...(r.images ? {images: r.images} : {}), ...(r.videos ? {videos: r.videos} : {})};
     }

@@ -54,7 +54,9 @@ export function Storyboard({
   const [style, look] = useState(
       b?.style ?? "차분한 색감, 부드러운 자연광, 같은 장소와 화풍 유지",
     ),
-    [ratio, aspect] = useState(b?.ratio ?? "16:9");
+    [ratio, aspect] = useState(b?.ratio ?? "16:9"),
+    [mode, setMode] = useState<"image" | "full-video">(b?.mode ?? "image"),
+    [clipSeconds, setClipSeconds] = useState<number>(b?.clipSeconds ?? 10);
   const [history, remember] = useState<Board[]>([]);
   const [provider, select] = useState(saved),
     [key, token] = useState(""),
@@ -76,8 +78,9 @@ export function Storyboard({
   const stale = b && b.signature !== sig;
   const confirmed = b?.confirmed && !stale;
   const prompt = useMemo(
-    () => (key ? planPrompt(c, pauses, direction(style, art), ratio, key) : ""),
-    [key, c, pauses, style, ratio, art],
+    () =>
+      key ? planPrompt(c, pauses, direction(style, art), ratio, key, mode) : "",
+    [key, c, pauses, style, ratio, art, mode],
   );
   const attached = scene ? sceneCues(c, scene.startMs, end) : [];
   const current = c.captions.find((q) => q.startMs <= time && time < q.endMs);
@@ -165,11 +168,13 @@ export function Storyboard({
     )
       return;
     store({
-      scenes: list,
+      scenes: mode === "full-video" ? list.map((s) => ({ ...s, kind: "video" as const })) : list,
       source,
       art,
       style,
       ratio,
+      mode,
+      clipSeconds: mode === "full-video" ? clipSeconds : undefined,
       signature: sig,
       confirmed: false,
     });
@@ -182,7 +187,7 @@ export function Storyboard({
   useEffect(() => {
     if (drafted.current || loading || !total || b) return;
     drafted.current = true;
-    create(localPlan(c, pauses), "로컬");
+    create(localPlan(c, pauses, mode), "로컬");
   }, [loading, total, b]);
   function shift(v: number) {
     if (
@@ -218,6 +223,20 @@ export function Storyboard({
     list.splice(index, 1);
     modify(list, index - 1);
     move(list[index - 1].startMs);
+  }
+  function switchMode(next: "image" | "full-video") {
+    setMode(next);
+    if (!b) return;
+    store({
+      ...b,
+      mode: next,
+      clipSeconds: next === "full-video" ? clipSeconds : undefined,
+      scenes:
+        next === "full-video"
+          ? b.scenes.map((s) => ({ ...s, kind: "video" as const }))
+          : b.scenes,
+      confirmed: false,
+    });
   }
   function check() {
     const i = scenes.findIndex((s) => !s.title.trim() || !s.visual.trim());
@@ -286,11 +305,7 @@ export function Storyboard({
         onPause={() => play(false)}
         onEnded={() => tick(total)}
       />
-      <div className="storyBar">
-        <div>
-          <strong>STORYBOARD</strong>
-          <h2>{p.title || "제목 없는 작품"}</h2>
-        </div>
+      <Ribbon label="대상 · 상태" disabled={false}>
         <select
           aria-label="기준 테이크"
           value={p.active}
@@ -302,7 +317,7 @@ export function Storyboard({
             </option>
           ))}
         </select>
-        <span className={confirmed ? "done" : "waiting"}>
+        <span className="ribbonStat">
           {confirmed
             ? "확정됨"
             : stale
@@ -328,7 +343,7 @@ export function Storyboard({
         >
           장면표 저장 ↓
         </button>
-      </div>
+      </Ribbon>
       <div className="storyAudio">
         <div className="row">
           <button
@@ -422,6 +437,50 @@ export function Storyboard({
                 ].join(" · ")
               : "상단 화풍 갤러리에서 선택 가능"}
           </div>
+          <fieldset className="modeChoice" style={{ border: "1px solid var(--line, #cbd5e1)", borderRadius: 8, padding: "8px 10px", marginBottom: 10 }}>
+            <legend style={{ fontSize: 12, fontWeight: 700, padding: "0 4px" }}>제작 방식</legend>
+            <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13, marginBottom: 4, cursor: "pointer" }}>
+              <input
+                type="radio"
+                name="production-mode"
+                checked={mode === "image"}
+                onChange={() => switchMode("image")}
+              />
+              <span>이미지 중심 제작 (기존 방식)</span>
+            </label>
+            <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13, cursor: "pointer" }}>
+              <input
+                type="radio"
+                name="production-mode"
+                checked={mode === "full-video"}
+                onChange={() => switchMode("full-video")}
+              />
+              <span>전체 동영상 제작 · Grok 구독</span>
+            </label>
+            {mode === "full-video" && (
+              <div style={{ marginTop: 8, fontSize: 12 }}>
+                <label style={{ display: "flex", gap: 6, alignItems: "center", justifyContent: "space-between" }}>
+                  <span>클립 목표 길이</span>
+                  <select
+                    aria-label="클립 목표 길이"
+                    value={clipSeconds}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setClipSeconds(v);
+                      if (b) store({ ...b, clipSeconds: v, confirmed: false });
+                    }}
+                  >
+                    {[5, 6, 8, 10, 15].map((s) => (
+                      <option key={s} value={s}>{s}초</option>
+                    ))}
+                  </select>
+                </label>
+                <small style={{ display: "block", marginTop: 4, opacity: 0.78 }}>
+                  기준 이미지를 만들지 않고 모든 장면을 동영상 클립으로 분할합니다.
+                </small>
+              </div>
+            )}
+          </fieldset>
           <select
             aria-label="화면 비율"
             value={ratio}
@@ -469,7 +528,7 @@ export function Storyboard({
             <button
               className="wide"
               disabled={loading || !total}
-              onClick={() => create(localPlan(c, pauses), "로컬")}
+              onClick={() => create(localPlan(c, pauses, mode), "로컬")}
             >
               로컬 초안 만들기
             </button>
@@ -579,30 +638,28 @@ export function Storyboard({
                 />
                 <small>끝 {stamp(end)}</small>
               </div>
-              <Ribbon label="장면 편집" disabled={false}>
-                <div className="transport">
-                  <button
-                    disabled={!index}
-                    onClick={() =>
-                      listen(
-                        Math.max(0, scene.startMs - 1500),
-                        Math.min(total, scene.startMs + 1500),
-                      )
-                    }
-                  >
-                    전환 전후 듣기
-                  </button>
-                  <button disabled={!index} onClick={() => shift(time)}>
-                    현재 위치로 시작점 이동
-                  </button>
-                  <button disabled={!ok} onClick={split}>
-                    여기서 분할
-                  </button>
-                  <button disabled={!index} onClick={merge}>
-                    앞 장면과 합치기
-                  </button>
-                </div>
-              </Ribbon>
+              <div className="localActions">
+                <button
+                  disabled={!index}
+                  onClick={() =>
+                    listen(
+                      Math.max(0, scene.startMs - 1500),
+                      Math.min(total, scene.startMs + 1500),
+                    )
+                  }
+                >
+                  전환 전후 듣기
+                </button>
+                <button disabled={!index} onClick={() => shift(time)}>
+                  현재 위치로 시작점 이동
+                </button>
+                <button disabled={!ok} onClick={split}>
+                  여기서 분할
+                </button>
+                <button disabled={!index} onClick={merge}>
+                  앞 장면과 합치기
+                </button>
+              </div>
               <div className="shotText">
                 {attached.map((q) => (
                   <button key={q.id} onClick={() => move(q.startMs)}>

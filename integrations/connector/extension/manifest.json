@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NUNI Studio Connector",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Connects NUNI Studio to Gemini, Grok and ChatGPT web via Native Messaging",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAv7JaT8otsY6GNAT3pqoCylcFbl999igOXWTHTGC0D2RoMi4MWXjeUhIk2JEaNy1YbFcoNo/vc0N6SM/drjE5Uvf3DsRBiZdE12zfdTqyD8tAp2tBkAY2ziYGx4pTy7XhVlbt8lIeu0LdsrSDt1RLYC+deS/PvVwxdowNoXr3ZOOzMMZG7CXQLLP1+FNYw/0EN+ROx4+5Nb4AXviRBIlVEZd0gxY5oR9KXa5I2gQdBP5XpgUqYy7WWGTtdrsJscWTPunhGJmyzQ9NlWbKpFpd0FY9hxH6qziS9HjAhTzcP4ru0Z691wM+eoJ9OIfhATER8xP+P5U+2rUTFSQ5iiVkiQIDAQAB",
   "permissions": [

@@ -15,7 +15,7 @@ import { StringDecoder } from 'node:string_decoder';
 const HOST_NAME = 'com.nuni.studio.grok';
 /** Grok 연결 프로토콜 수준 (grok-sw.js GROK_PROTOCOL 과 같아야 함) */
 const HOST_PROTOCOL = 1;
-const HOST_VERSION = '0.1.0';
+const HOST_VERSION = '0.2.0';
 const STARTED_AT = new Date().toISOString();
 // NUNI_GROK_PIPE: 테스트에서만 사용(기본 경로는 그대로)
 const PIPE_NAME = process.env.NUNI_GROK_PIPE || (process.platform === 'win32' ? `\\\\.\\pipe\\${HOST_NAME}` : `/tmp/${HOST_NAME}.sock`);
@@ -56,7 +56,7 @@ let lastFromChromeAt = null;
 
 function info() {
   return {
-    protocol: HOST_PROTOCOL, version: HOST_VERSION, pid: process.pid, startedAt: STARTED_AT, node: process.version,
+    protocol: HOST_PROTOCOL, version: HOST_VERSION, textVideo: 1, pid: process.pid, startedAt: STARTED_AT, node: process.version,
     script: import.meta.url, caller: CALLER, logFile: LOG_FILE,
     chromeConnected, extension: extensionHello, fromChromeCount, lastFromChromeAt
   };

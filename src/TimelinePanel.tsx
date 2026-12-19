@@ -1,4 +1,5 @@
 import { TrackEditor } from "./TrackEditor";
+import { audioPresets, freshSound } from "./sound.ts";
 import { SoundPanel } from "./SoundPanel";
 import { useSound } from "./soundPreview.ts";
 import { Caption, CaptionDesign } from "./CaptionDesign";
@@ -488,35 +489,33 @@ function Player({
               </div>
             )}
           </div>
-          <Ribbon label="미리보기" disabled={false}>
-            <div className="tlControls">
-              <button
-                aria-label="이전 장면"
-                disabled={!i}
-                onClick={() => seek(rows[i - 1].start)}
-              >
-                ◀
-              </button>
-              <button
-                className="primary"
-                disabled={!!mix.sound && !sound.url}
-                onClick={toggle}
-              >
-                {playing ? "Ⅱ 일시정지" : "▶ 재생"}
-              </button>
-              <button
-                aria-label="다음 장면"
-                disabled={i === rows.length - 1}
-                onClick={() => seek(rows[i + 1].start)}
-              >
-                ▶
-              </button>
-              <output>
-                {clock(time / 1000)} / {clock(t.seconds)}
-              </output>
-              <button onClick={() => seek(0)}>처음으로</button>
-            </div>
-          </Ribbon>
+          <div className="localActions tlControls">
+            <button
+              aria-label="이전 장면"
+              disabled={!i}
+              onClick={() => seek(rows[i - 1].start)}
+            >
+              ◀
+            </button>
+            <button
+              className="primary"
+              disabled={!!mix.sound && !sound.url}
+              onClick={toggle}
+            >
+              {playing ? "Ⅱ 일시정지" : "▶ 재생"}
+            </button>
+            <button
+              aria-label="다음 장면"
+              disabled={i === rows.length - 1}
+              onClick={() => seek(rows[i + 1].start)}
+            >
+              ▶
+            </button>
+            <output>
+              {clock(time / 1000)} / {clock(t.seconds)}
+            </output>
+            <button onClick={() => seek(0)}>처음으로</button>
+          </div>
           <Ribbon
             disabled={a?.kind !== "image"}
             label={
@@ -822,7 +821,35 @@ function Player({
             <>
               <small>
                 {bg.name} · {length.toFixed(1)}초
+                {mix.sound
+                  ? ` · 덕킹 ${mix.sound.duck}%`
+                  : " · 출력 시 자동 덕킹(75%)·음성 보정 적용"}
               </small>
+              <div className="localActions">
+                {audioPresets.map((preset) => (
+                  <button
+                    key={preset.label}
+                    className={
+                      mix.volume === preset.volume &&
+                      mix.sound?.duck === preset.duck
+                        ? "primary"
+                        : ""
+                    }
+                    onClick={() =>
+                      change({
+                        volume: preset.volume,
+                        sound: {
+                          ...(mix.sound ?? freshSound()),
+                          duck: preset.duck,
+                          normalize: preset.normalize,
+                        },
+                      })
+                    }
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
               {(["volume", "fadeIn", "fadeOut"] as const).map((k, j) => (
                 <label key={k}>
                   {["음량", "페이드 인", "페이드 아웃"][j]} {mix[k]}

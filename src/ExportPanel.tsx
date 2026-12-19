@@ -129,15 +129,8 @@ export function ExportPanel({
   }
   return (
     <div className="exportView">
-      <div className="storyBar">
-        <div>
-          <strong>EXPORT</strong>
-          <h2>
-            {p.title || "제목 없는 작품"} · {clock(t.seconds)}
-          </h2>
-        </div>
+      <Ribbon label="대상 · 확인" disabled={busy}>
         <select
-          disabled={busy}
           aria-label="출력 테이크"
           value={p.active}
           onChange={(e) => selectTake(+e.target.value)}
@@ -148,10 +141,9 @@ export function ExportPanel({
             </option>
           ))}
         </select>
-        <button disabled={busy} onClick={() => go(6)}>
-          타임라인 확인
-        </button>
-      </div>
+        <span className="ribbonStat">{clock(t.seconds)}</span>
+        <button onClick={() => go(6)}>타임라인 확인</button>
+      </Ribbon>
       <div className="outColumns">
         <fieldset disabled={busy}>
           <h2>MP4 설정</h2>
@@ -254,7 +246,7 @@ export function ExportPanel({
               <div role="status">
                 {percent}%　{message || "출력 준비 완료"}
               </div>
-              <Ribbon label="출력" disabled={false}>
+              <div className="localActions">
                 {busy ? (
                   <button
                     onClick={() => {
@@ -282,7 +274,7 @@ export function ExportPanel({
                     </button>
                   </>
                 )}
-              </Ribbon>
+              </div>
               <p>
                 {bridge
                   ? "새 파일명을 선택하세요. 기존 파일은 덮어쓰지 않습니다."

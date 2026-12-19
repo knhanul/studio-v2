@@ -1,4 +1,4 @@
-import { mixAudio, rate } from "../src/sound.ts";
+import { freshSound, mixAudio, rate } from "../src/sound.ts";
 import { readFile } from "node:fs/promises";
 import { timing } from "../src/lettering.ts";
 import { paintWeather, weatherSize } from "../src/weather.ts";
@@ -518,7 +518,8 @@ export async function render(
       "[1:a:0]aresample=48000,asetpts=PTS-STARTPTS,apad,atrim=duration=" +
       t.seconds +
       "[v]";
-    if (mix.sound) {
+    if (mix.sound || (music && mix.volume)) {
+      const effectiveMix = mix.sound ? mix : { ...mix, sound: freshSound() };
       const n = Math.round(t.seconds * rate);
       async function decode(name) {
         await run(
@@ -552,7 +553,7 @@ export async function render(
       if (voice !== raw) voice.set(raw.subarray(0, n * 2));
       if (music) await store(dir, "music", music.data);
       const bg = music ? await decode("music") : undefined;
-      const { out } = mixAudio(voice, bg, clips, mix, p.includeSound);
+      const { out } = mixAudio(voice, bg, clips, effectiveMix, p.includeSound);
       signal.throwIfAborted();
       await writeFile(join(dir, "mix.raw"), Buffer.from(out.buffer));
       args.splice(
@@ -568,17 +569,6 @@ export async function render(
         "mix.raw",
       );
       af += ";[v]anull[out]";
-    } else if (music && mix.volume) {
-      await store(dir, "music", music.data);
-      args.push(
-        ...input,
-        ...(mix.repeat ? ["-stream_loop", "-1"] : []),
-        "-i",
-        "music",
-      );
-      const end = mix.repeat ? t.seconds : Math.min(t.seconds, music.seconds);
-      const g = `${mix.volume / 100}*max(0,min(1,min(${mix.fadeIn ? "t/" + mix.fadeIn : 1},${mix.fadeOut ? "(" + end + "-t)/" + mix.fadeOut : 1})))`;
-      af += `;[2:a:0]aresample=48000,asetpts=PTS-STARTPTS,atrim=duration=${end},volume='${g}':eval=frame[b];[v][b]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.98:level=false:latency=true[out]`;
     } else af += ";[v]anull[out]";
     args.push(
       "-filter_complex",

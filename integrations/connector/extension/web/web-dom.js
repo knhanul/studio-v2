@@ -297,7 +297,8 @@
      */
     async function send({ jobId, prompt, timeoutMs, mode, expectImage }, emit) {
       const imageMode = mode === 'image';
-      const videoMode = mode === 'video';
+      const textVideoMode = mode === 'text-video';
+      const videoMode = mode === 'video' || textVideoMode;
       if (current && !current.done) current.cancelled = true; // 앞의 수집은 멈춤(다시 보내기 등)
       const me = current = { jobId, cancelled: false, done: false };
       const stop = (sendState, code, message, stage, extra) => { me.done = true; emit({ kind: 'error', sendState, code, message, diagnostics: diag(stage, extra) }); };
@@ -310,8 +311,8 @@
         if (!comp) return stop('not_sent', 'NO_INPUT', `${label} 화면에서 입력칸을 찾지 못했습니다. 보내지 않았습니다(화면이 바뀌었을 수 있음 — 진단 정보를 보내 주세요).`, 'check');
         if (norm(textOf(comp.el))) return stop('not_sent', 'COMPOSER_NOT_EMPTY', `${label} 입력칸에 글이 남아 있습니다. 지우고 다시 시도해 주세요. 보내지 않았습니다.`, 'check');
         if (busy()) return stop('not_sent', 'SITE_BUSY', `${label} 가 아직 앞의 답을 쓰고 있습니다. 끝난 뒤 다시 시도해 주세요. 보내지 않았습니다.`, 'check');
-        if (videoMode) {
-          // T-AI-14 L1: 「위 이미지」 = 대화의 마지막 생성 이미지가 그 장면 기준 이미지일 때만 보냄
+        if (mode === 'video') {
+          // T-AI-14 L1: 「위 이미지」 = 대화의 마지막 생성 이미지가 그 장면 기준 이미지일 때만 보냄 (텍스트 전용 text-video 모드에서는 검사 생략)
           const lastImg = lastGeneratedImage();
           if (!expectImage || !lastImg || pathOf(lastImg) !== pathOf(expectImage)) return stop('not_sent', 'REF_NOT_LAST', `${label} 대화의 마지막 이미지가 이 장면 기준 이미지가 아닙니다(다른 이미지가 뒤에 있거나 다른 대화가 열려 있음). 기준 이미지 카드에서 「기준 이미지 재생성」으로 ${label} 에서 다시 만든 뒤 바로 동영상을 요청하거나, 동영상 프롬프트를 복사해 직접 만들어 연결해 주세요. 보내지 않았습니다.`, 'check', { lastImage: !!lastImg });
         }

@@ -20,6 +20,7 @@ import {
 } from "./media";
 import { clock, type Project } from "./model";
 import { VariantPicker } from "./VariantPicker";
+import { FullVideoPanel } from "./FullVideoPanel";
 
 type Props = {
   p: Project;
@@ -127,6 +128,8 @@ export function Media(props: Props) {
         </button>
       </div>
     );
+  if (b.mode === "full-video")
+    return <FullVideoPanel {...props} key={p.active + "-fv"} />;
   return <StudioMedia {...props} key={p.active} />;
 }
 function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
@@ -288,16 +291,9 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
   }
   return (
     <div className="production">
-      <div className="storyBar">
-        <div>
-          <strong>MEDIA</strong>
-          <h2>
-            미디어 제작　{done} / {jobs.length}
-          </h2>
-        </div>
+      <Ribbon label="대상 · 진행" disabled={busy}>
         <select
           aria-label="제작 테이크"
-          disabled={busy}
           value={p.active}
           onChange={(e) => selectTake(+e.target.value)}
         >
@@ -307,14 +303,14 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
             </option>
           ))}
         </select>
-        <button disabled={busy} onClick={board}>
-          장면표
-        </button>
-        <button disabled={busy} onClick={() => dialog.current?.showModal()}>
+        <span className="ribbonStat">
+          {done} / {jobs.length} 완료
+        </span>
+        <button onClick={board}>장면표</button>
+        <button onClick={() => dialog.current?.showModal()}>
           보관함 {m.assets.length}
         </button>
         <button
-          disabled={busy}
           onClick={() =>
             download(
               (p.title || "작품") + ".media.json",
@@ -338,7 +334,18 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
         >
           작업표 저장 ↓
         </button>
-      </div>
+      </Ribbon>
+      {window.nuniAI && (
+        <Ribbon label="일괄 제작" disabled={busy}>
+          <button
+            className="primary"
+            disabled={!jobs.some((q) => status(q, m, jobs) === "empty")}
+            onClick={() => generate(true)}
+          >
+            미등록 작업 순서대로 요청
+          </button>
+        </Ribbon>
+      )}
       <div className="jobMeter">
         <span style={{ width: (done / jobs.length) * 100 + "%" }} />
       </div>
@@ -459,36 +466,53 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
               )}
             </div>
           )}
-          <Ribbon label="가져오기" disabled={busy}>
-            <div className="transport">
-              <label className={phase === "blocked" ? "off" : ""}>
-                파일 가져오기
-                <input
-                  hidden
-                  disabled={phase === "blocked"}
-                  type="file"
-                  accept={accept(j.kind)}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    e.target.value = "";
-                    if (f) add(f);
-                  }}
-                />
-              </label>
-              <button onClick={() => copy(j.prompt)}>요청문 복사</button>
-            </div>
-          </Ribbon>
+          <div className="localActions">
+            {window.nuniAI && (
+              <button
+                className="primary"
+                disabled={phase === "blocked" || !j.prompt.trim()}
+                onClick={() => generate()}
+              >
+                {provider === "grok" ? "Grok" : "Gemini"}에 {labels[j.kind]}{" "}
+                요청
+              </button>
+            )}
+            <label
+              className={"actionBtn" + (phase === "blocked" ? " off" : "")}
+            >
+              {a ? "파일 교체" : "파일 가져오기"}
+              <input
+                hidden
+                disabled={phase === "blocked"}
+                type="file"
+                accept={accept(j.kind)}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) add(f);
+                }}
+              />
+            </label>
+            {m.assets.length > 0 && (
+              <button onClick={() => dialog.current?.showModal()}>
+                보관함에서 선택
+              </button>
+            )}
+          </div>
           <div className="row">
             <b>생성 요청문</b>
-            <button
-              onClick={() => {
-                const edits = { ...m.edits };
-                delete edits[j.basis];
-                save({ ...m, edits });
-              }}
-            >
-              기본값 복원
-            </button>
+            <div className="inlineBtns">
+              <button onClick={() => copy(j.prompt)}>요청문 복사</button>
+              <button
+                onClick={() => {
+                  const edits = { ...m.edits };
+                  delete edits[j.basis];
+                  save({ ...m, edits });
+                }}
+              >
+                기본값 복원
+              </button>
+            </div>
           </div>
           <textarea
             ref={promptBox}
@@ -499,28 +523,10 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
             }
           />
           {window.nuniAI ? (
-            <>
-              <Ribbon label="AI 생성" disabled={busy}>
-                <button
-                  className="primary"
-                  disabled={phase === "blocked" || !j.prompt.trim()}
-                  onClick={() => generate()}
-                >
-                  {provider === "grok" ? "Grok" : "Gemini"}에 {labels[j.kind]}{" "}
-                  요청
-                </button>
-                <button
-                  className="wide"
-                  disabled={!jobs.some((q) => status(q, m, jobs) === "empty")}
-                  onClick={() => generate(true)}
-                >
-                  미등록 작업 순서대로 요청
-                </button>
-              </Ribbon>
-              <small>
-                전송 전 각 요청을 확인합니다. 재검토 항목은 건너뜁니다.
-              </small>
-            </>
+            <small>
+              전송 전 각 요청을 확인합니다. 일괄 제작 시 재검토 항목은
+              건너뜁니다.
+            </small>
           ) : (
             <p>
               단독 HTML에서는 요청문을 복사해 AI에서 생성한 뒤 파일을

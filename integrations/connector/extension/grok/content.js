@@ -17,13 +17,15 @@
   const CONTENT_IMAGE = 1;
   /** 동영상 요청(T-AI-14 3단계): SEND_PROMPT mode 'video'(expectImage = 대화의 마지막 이미지여야 하는 주소). 없으면 앱이 「확장·탭 새로고침」을 안내 */
   const CONTENT_VIDEO = 1;
+  /** 텍스트 전용 동영상 요청(전체 동영상 모드): SEND_PROMPT mode 'text-video'(기준 이미지 불필요) */
+  const CONTENT_TEXT_VIDEO = 1;
   const { SELECTORS } = window.NUNI_GROK_SELECTORS;
   const dom = window.NUNI_WEB_DOM.create({ win: window, doc: document, SELECTORS, label: 'Grok', loginRequired: true });
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg || !msg.type) return;
     if (msg.type === 'PING_CONTENT') {
-      sendResponse({ ok: true, protocol: CONTENT_PROTOCOL, send: CONTENT_SEND, imageProbe: CONTENT_IMAGE_PROBE, image: CONTENT_IMAGE, video: CONTENT_VIDEO, hasInput: dom.hasInput(), loginState: dom.loginState() });
+      sendResponse({ ok: true, protocol: CONTENT_PROTOCOL, send: CONTENT_SEND, imageProbe: CONTENT_IMAGE_PROBE, image: CONTENT_IMAGE, video: CONTENT_VIDEO, textVideo: CONTENT_TEXT_VIDEO, hasInput: dom.hasInput(), loginState: dom.loginState() });
       return true;
     }
     if (msg.type === 'SELECTOR_PROBE') {
@@ -37,7 +39,7 @@
     if (msg.type === 'SEND_PROMPT') {
       // 바로 받았다고 답하고, 진행·결과는 따로 알린다(긴 응답)
       sendResponse({ ok: true, accepted: true, send: CONTENT_SEND });
-      void dom.send({ jobId: msg.jobId, prompt: msg.prompt, timeoutMs: msg.timeoutMs, mode: msg.mode === 'image' || msg.mode === 'video' ? msg.mode : undefined, expectImage: msg.expectImage }, (event) => {
+      void dom.send({ jobId: msg.jobId, prompt: msg.prompt, timeoutMs: msg.timeoutMs, mode: msg.mode === 'image' || msg.mode === 'video' || msg.mode === 'text-video' ? msg.mode : undefined, expectImage: msg.expectImage }, (event) => {
         try { chrome.runtime.sendMessage({ type: 'WEB_SEND_EVENT', jobId: msg.jobId, event }); } catch { /* 확장이 다시 시작됨 */ }
       });
       return true;

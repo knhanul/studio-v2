@@ -35,7 +35,21 @@ pipeClient.onMessage((m: any) => {
     )
       return;
     if (m.type === "RESPONSE_RECEIVED") media.finish("", data);
-    if (m.type === "ERROR") media.finish(data.message || "생성 실패");
+    if (m.type === "DOWNLOAD_EVENT") {
+      if (data.state === "complete" && data.downloadPath)
+        media.finish("", {
+          downloadPath: data.downloadPath,
+          mimeType: data.mimeType,
+        });
+      else if (data.state === "interrupted")
+        media.finish(data.message || "다운로드가 중단되었습니다. 파일을 직접 가져오세요.");
+      return;
+    }
+    if (m.type === "ERROR") {
+      // Gemini에서 생성 완료 후 사용자가 다운로드 버튼을 누르면 DOWNLOAD_EVENT로 파일이 전달된다.
+      if (data.code === "READY_FOR_USER_DOWNLOAD") return;
+      media.finish(data.message || "생성 실패");
+    }
     return;
   }
   const done = pending.get(m.requestId);
@@ -162,9 +176,14 @@ export async function handle(
   }
   if (action === "pick" && Object.hasOwn(tools, id))
     return (await cliPick(tools[id], () => null)).message;
-  const media = ["image", "video", "music"].includes(action);
+  const isTextVideo = action === "text-video";
+  const isCheckTextVideo = action === "check-text-video";
+  const media = ["image", "video", "music"].includes(action) || isTextVideo;
   if (media) {
-    if (id !== "gemini" && !(id === "grok" && action === "image"))
+    if (
+      id !== "gemini" &&
+      !(id === "grok" && (action === "image" || isTextVideo))
+    )
       throw Error("지원하지 않는 미디어 연결");
     if (
       action === "video"
@@ -174,15 +193,21 @@ export async function handle(
           !/^data:image\/(jpeg|png|webp);base64,/.test(audio)
         : !!audio
     )
-      throw Error("기준 이미지 형식 또는 크기를 확인하세요.");
+      throw Error(
+        isTextVideo
+          ? "텍스트 전용 동영상 요청에는 기준 이미지를 첨부하지 않습니다."
+          : "기준 이미지 형식 또는 크기를 확인하세요.",
+      );
   }
-  if (!media && action !== "check" && action !== "ask")
+  if (!media && action !== "check" && action !== "ask" && !isCheckTextVideo)
     throw Error("지원하지 않는 요청");
   if (running) throw Error("다른 AI 요청이 진행 중입니다.");
   running = true;
   try {
     let error = null;
     if (id === "gemini") {
+      if (isTextVideo || isCheckTextVideo)
+        throw Error("텍스트 전용 동영상 모드는 Grok 구독 전용입니다.");
       const s = await geminiAdapter.getStatus();
       if (
         !s.connected ||
@@ -204,10 +229,19 @@ export async function handle(
         }
         if (action === "check") return "Gemini 연결 확인 완료 · Connector " + version + " · 음성 1회 첨부 지원";
       }
+    } else if (isCheckTextVideo) {
+      if (id !== "grok")
+        throw Error("텍스트 전용 동영상 연결 확인은 Grok에서만 지원합니다.");
+      const tvErr = await adapters.grok.checkTextVideo!();
+      return tvErr
+        ? "연결 확인 필요 · " + tvErr
+        : "Grok 텍스트 전용 동영상 연결 확인 완료 · Connector 1.0.8+";
     } else
-      error = media
-        ? await adapters.grok.checkImage!()
-        : await adapters[id].check();
+      error = isTextVideo
+        ? await adapters.grok.checkTextVideo!()
+        : media
+          ? await adapters.grok.checkImage!()
+          : await adapters[id].check();
     if (error) throw Error(error);
     if (action === "check") return "연결 확인 완료 · " + id;
     if (!prompt || typeof prompt !== "string" || prompt.length > 90000)
@@ -216,7 +250,17 @@ export async function handle(
       const started = Date.now();
       let file;
       if (id === "gemini") file = await geminiFile(action, prompt, audio);
-      else {
+      else if (isTextVideo) {
+        const r = await adapters.grok.ask(prompt, {
+          mode: "text-video",
+          jobId: randomUUID(),
+          projectId: "nuni-v2",
+          sceneId: "clip-" + randomUUID().slice(0, 8),
+        });
+        if (!r.ok || !r.videos?.length)
+          throw Error(r.message || "동영상 수신 실패");
+        file = r.videos[0];
+      } else {
         const r = await adapters.grok.ask(prompt, {
           mode: "image",
           jobId: randomUUID(),
@@ -229,7 +273,7 @@ export async function handle(
       }
       return await generated(
         file,
-        action,
+        isTextVideo ? "video" : action,
         app?.getPath?.("downloads") || "",
         started,
       );

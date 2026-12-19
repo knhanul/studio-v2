@@ -552,6 +552,39 @@ nav b {
 #root .production .jobMain textarea {
   min-height: 92px;
 }
+#root .localActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+#root .localActions .actionBtn {
+  display: inline-flex;
+  align-items: center;
+  background: #f3f6fb;
+  border: 1px solid var(--edge);
+  color: var(--ink);
+  cursor: pointer;
+}
+#root .localActions .actionBtn.off {
+  opacity: 0.48;
+  pointer-events: none;
+}
+#root .inlineBtns {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#root .ribbonStat {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 0 6px;
+  white-space: nowrap;
+}
 #root .tlLayout {
   grid-template-columns: minmax(0, 1fr) clamp(255px, 24vw, 335px);
 }

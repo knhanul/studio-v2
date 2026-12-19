@@ -7,6 +7,7 @@
     "build": "tsc --noEmit && vite build --base ./ && node bundle.mjs && node ai/build.mjs",
     "dev": "vite",
     "start": "npm run build && electron .",
+    "dist:win": "npm run build && electron-builder --win nsis",
     "test": "node --experimental-strip-types --test tests/*.mjs"
   },
   "dependencies": {
@@ -17,8 +18,27 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "electron": "^41.0.0",
+    "electron-builder": "^26.0.0",
     "esbuild": "0.28.2",
     "typescript": "~5.9.2",
     "vite": "^7.2.0"
+  },
+  "build": {
+    "appId": "com.nuni.studio",
+    "productName": "NUNI Studio",
+    "directories": {
+      "output": "release"
+    },
+    "asar": false,
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "dist/**/*",
+      "engine/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    }
   }
 }

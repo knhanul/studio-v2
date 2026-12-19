@@ -20,13 +20,15 @@ export interface WebAiStatus {
   tabFound: boolean;
   loginState: 'unknown' | 'needed' | 'ready';
   message: string;
-  versions: {app: number; host: Peer; extension: Peer; content: {state: string; protocol?: number; send?: number; image?: number; video?: number; hasInput?: boolean} | null};
+  versions: {app: number; host: Peer; extension: Peer; content: {state: string; protocol?: number; send?: number; image?: number; video?: number; textVideo?: number; hasInput?: boolean} | null};
   /** 자동 요청 기능이 있는 확장·탭인가 (T-AI-11, 확장 0.2.0 부터) */
   canSend: boolean;
   /** 장면 이미지 요청 기능이 있는 확장·탭인가 (T-AI-13 2단계, Grok · 확장 1.0.2 부터) */
   canImage: boolean;
   /** 장면 동영상 요청(T-AI-14 3단계 — 확장 1.0.3) */
   canVideo: boolean;
+  /** 텍스트 전용 동영상 요청(전체 동영상 모드 — 확장 1.0.8) */
+  canTextVideo: boolean;
   /** 확장·Host·탭 버전이 앱과 맞지 않을 때 */
   versionIssue: {code: string; message: string} | null;
   diagnosticText: string;
@@ -80,7 +82,9 @@ export function webStatusFrom(s: WebSiteConfig, input: {connected: boolean; serv
   if (s.images && content) lines.splice(lines.length - 1, 0, `이미지 요청: ${canImage ? '가능' : '없음(확장 1.0.2 이전이거나 탭 새로고침 필요)'}`);
   const canVideo = !!s.videos && canSend && (Number((st?.extension as {video?: unknown} | undefined)?.video) || 0) >= 1 && (content?.video ?? 0) >= 1;
   if (s.videos && content) lines.splice(lines.length - 1, 0, `동영상 요청: ${canVideo ? '가능' : '없음(확장 1.0.3 이전이거나 탭 새로고침 필요)'}`);
-  return {connected: input.connected, extensionConnected: !!st, tabFound: tabs > 0, loginState: login, message, versions: {app: WEB_PROTOCOL, host, extension, content}, versionIssue, canSend, canImage, canVideo, diagnosticText: lines.join('\n')};
+  const canTextVideo = !!s.textVideos && canSend && (Number((st?.extension as {textVideo?: unknown} | undefined)?.textVideo) || 0) >= 1 && (content?.textVideo ?? 0) >= 1;
+  if (s.textVideos && content) lines.splice(lines.length - 1, 0, `텍스트 전용 동영상 요청: ${canTextVideo ? '가능' : '없음(확장 1.0.8 이전이거나 탭 새로고침 필요)'}`);
+  return {connected: input.connected, extensionConnected: !!st, tabFound: tabs > 0, loginState: login, message, versions: {app: WEB_PROTOCOL, host, extension, content}, versionIssue, canSend, canImage, canVideo, canTextVideo, diagnosticText: lines.join('\n')};
 }
 
 /** 확장이 알리는 자동 요청 진행 (web-dom.js send 의 emit) */
@@ -125,7 +129,7 @@ export class WebConnection {
    * 글 단계 요청 하나 (T-AI-11). 지금 열린 사이트 탭의 대화에 넣고 보내 응답을 받는다.
    * onSent: 보냈음이 확인되면 한 번. 취소(signal)는 확장에 수집 중단을 알리고 바로 끝낸다(사이트 화면의 생성은 그대로).
    */
-  async ask(prompt: string, o: {jobId: string; timeoutMs: number; signal?: AbortSignal; onSent?: () => void; onProgress?: (chars: number) => void; /** T-AI-13: 장면 이미지 요청, T-AI-14: 장면 동영상 요청 */ mode?: 'image' | 'video'; sceneId?: string; projectId?: string}): Promise<WebAskResult> {
+  async ask(prompt: string, o: {jobId: string; timeoutMs: number; signal?: AbortSignal; onSent?: () => void; onProgress?: (chars: number) => void; /** T-AI-13: 장면 이미지 요청, T-AI-14: 장면 동영상 요청, text-video: 텍스트 전용 동영상 */ mode?: 'image' | 'video' | 'text-video'; sceneId?: string; projectId?: string}): Promise<WebAskResult> {
     const L = this.site.label;
     if (!(await this.pipe.ensureConnected().catch(() => false))) return {ok: false, sendState: 'not_sent', code: 'HOST_NOT_CONNECTED', message: `${L} 연결 프로그램과 연결되지 않았습니다. 보내지 않았습니다.`};
     const requestId = randomUUID();

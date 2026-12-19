@@ -30,6 +30,8 @@ export interface WebSiteConfig {
   images?: boolean;
   /** 장면 동영상 자동 요청 (T-AI-14 3단계 — 대화의 마지막 이미지로 글 요청, mp4 받기) */
   videos?: boolean;
+  /** 텍스트 전용 동영상 자동 요청 (전체 동영상 모드 — 기준 이미지 없이 텍스트만으로 mp4 받기) */
+  textVideos?: boolean;
 }
 
 export const hostDir = (s: WebSiteConfig) => join(homedir(), s.hostDirName);
@@ -39,7 +41,8 @@ export const GROK_SITE: WebSiteConfig = {
   id: 'grok', label: 'Grok', hostName: 'com.nuni.studio.grok', hostDirName: '.nuni-studio-grok', wrapperFile: 'nuni-grok-host.cmd',
   pipeEnv: 'NUNI_GROK_PIPE', statusType: 'GROK_STATUS_REQUEST', statusResultType: 'GROK_STATUS_RESULT', siteHost: 'grok.com',
   images: true,
-  videos: true
+  videos: true,
+  textVideos: true
 };
 
 export const CHATGPT_SITE: WebSiteConfig = {

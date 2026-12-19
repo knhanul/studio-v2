@@ -34,9 +34,13 @@ export interface TextAdapter {
   video?: boolean;
   /** 동영상 요청 전 확인. 안 되면 이유 */
   checkVideo?(): Promise<string | null>;
+  /** 텍스트 전용 동영상도 자동 요청할 수 있음 (전체 동영상 모드 — Grok) */
+  textVideo?: boolean;
+  /** 텍스트 전용 동영상 요청 전 확인. 안 되면 이유 */
+  checkTextVideo?(): Promise<string | null>;
   /** 보내기 전 확인. 안 되면 이유 */
   check(): Promise<string | null>;
-  ask(prompt: string, o: {signal?: AbortSignal; timeoutMs?: number; jobId?: string; onSent?: () => void; onProgress?: (chars: number) => void; mode?: 'image' | 'video'; sceneId?: string; projectId?: string}): Promise<TextResult>;
+  ask(prompt: string, o: {signal?: AbortSignal; timeoutMs?: number; jobId?: string; onSent?: () => void; onProgress?: (chars: number) => void; mode?: 'image' | 'video' | 'text-video'; sceneId?: string; projectId?: string}): Promise<TextResult>;
 }
 
 /** 답 글 안의 코드 블록(```json … ```) — 검사 함수가 후보로 씀 (R7) */

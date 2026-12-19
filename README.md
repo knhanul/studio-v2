@@ -299,6 +299,8 @@ npm start
 
 최초 설치 시 인터넷이 필요합니다. npm start는 타입 검사, 번들 생성 후 Electron을 실행합니다. npm run build로 dist 및 독립 HTML을 다시 만듭니다. npm run dev는 브라우저 개발 서버입니다. npm test로 모델 및 WAV 검사를 수행합니다. tests/smoke.py는 Linux용 통합 테스트이며 Python Playwright, FFmpeg와 Chromium이 필요합니다. CHROME 환경 변수로 실행 경로를 지정합니다.
 
+Windows 설치 프로그램은 `npm run dist:win`으로 만들며 `release` 폴더에 생성됩니다. 음성 인식에는 별도 Python 환경, MP4 출력에는 FFmpeg가 필요합니다. Python 환경은 `Setup-Whisper.cmd`로 준비할 수 있으며 FFmpeg는 앱 폴더 또는 PATH에 설치해야 합니다.
+
 ## 설계와 다음 단계
 
 - src/audio.ts는 자막과 무관하게 AudioWorklet에서 PCM을 모아 WAV를 만들고 파형 요약을 계산합니다.

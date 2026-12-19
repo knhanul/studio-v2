@@ -98,7 +98,7 @@ const connector = require("./dist/ai.cjs");
 async function connectAI(event, action, id, prompt, audio) {
   if (event.senderFrame.url !== pathToFileURL(file).href)
     throw Error("창을 확인하세요.");
-  const media = ["image", "video", "music"].includes(action);
+  const media = ["image", "video", "text-video", "music"].includes(action);
   const suggestion = action === "style" || action === "effects" || action === "sound";
   if (media || suggestion) {
     const { response } = await require("electron").dialog.showMessageBox(
@@ -110,6 +110,7 @@ async function connectAI(event, action, id, prompt, audio) {
           {
             image: "이미지 생성",
             video: "동영상 생성",
+            "text-video": "텍스트 전용 동영상 생성",
             music: "배경음악 생성",
             style: "화풍 추천",
             effects: "통합 연출 추천",
@@ -119,7 +120,9 @@ async function connectAI(event, action, id, prompt, audio) {
         detail:
           (action === "video"
             ? "기준 이미지 한 장과 요청문을 보냅니다."
-            : "요청문을 보냅니다.") +
+            : action === "text-video"
+              ? "기준 이미지 없이 텍스트만으로 동영상을 요청합니다(Grok 구독 사용량이 차감될 수 있습니다)."
+              : "요청문을 보냅니다.") +
           " 현재 대화 및 계정의 사용량을 확인하세요.\n\n" +
           String(prompt).slice(0, 700),
         buttons: ["취소", "전송"],

@@ -416,8 +416,8 @@ function Studio({
         },
       );
       began.current = performance.now();
-      tapped.current = [];
-      setTaps([]);
+      tapped.current = rows ? [0] : [];
+      setTaps(tapped.current);
       rec(true);
       // Space taps lines; keep it from pressing the focused record button.
       (document.activeElement as HTMLElement | null)?.blur();
@@ -441,6 +441,7 @@ function Studio({
     setTaps(tapped.current);
   }
   function untap() {
+    if (tapped.current.length <= (rows ? 1 : 0)) return;
     tapped.current = tapped.current.slice(0, -1);
     setTaps(tapped.current);
   }
@@ -1105,7 +1106,7 @@ function Studio({
                               </b>
                               <div>
                                 <button
-                                  disabled={!taps.length}
+                                  disabled={taps.length <= 1}
                                   onClick={untap}
                                   title="↑ 또는 Backspace"
                                 >
@@ -1125,7 +1126,7 @@ function Studio({
                             </div>
                           ) : (
                             <small className="prompterHint">
-                              녹음 중 각 행을 읽기 시작할 때 Space를 누르면 자막
+                              녹음 시작과 함께 첫 행이 시작됩니다. 다음 행으로 넘어갈 때 Space를 누르면 자막
                               시간이 함께 기록됩니다. 누르지 않아도 됩니다.
                             </small>
                           ))}
