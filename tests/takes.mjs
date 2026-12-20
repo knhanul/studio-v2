@@ -88,3 +88,26 @@ test("line taps while recording become caption times", async () => {
     [null, null, null],
   );
 });
+test("slash in caption text breaks lines in preview, SRT, and ASS", async () => {
+  const { formatCaptionText, subtitles } = await import("../src/model.ts");
+  assert.equal(formatCaptionText("첫째 줄 / 둘째 줄"), "첫째 줄\n둘째 줄");
+  assert.equal(formatCaptionText("하나/둘 / 셋"), "하나\n둘\n셋");
+  assert.equal(formatCaptionText("https://example.com"), "https://example.com");
+  const srt = subtitles(
+    [{ text: "긴 문장 앞부분 / 긴 문장 뒷부분", start: 0, end: 5 }],
+    6,
+  );
+  assert.match(srt, /긴 문장 앞부분\n긴 문장 뒷부분/);
+});
+test("suppressClicks attenuates spacebar click window while keeping surrounding speech", async () => {
+  const { suppressClicks } = await import("../src/audio.ts");
+  const rate = 1000;
+  const chunk = new Float32Array(2000).fill(0.8);
+  const cleaned = suppressClicks([chunk], rate, [0, 1.0]);
+  // Before tap window (e.g. 0.5s) remains untouched
+  assert.ok(cleaned[0][500] > 0.79);
+  // Right at tap timestamp (1.0s) is strongly attenuated
+  assert.ok(cleaned[0][1000] < 0.05);
+  // After tap window (1.5s) recovers cleanly
+  assert.ok(cleaned[0][1500] > 0.79);
+});

@@ -3,9 +3,17 @@ contextBridge.exposeInMainWorld("nuniSpeech", {
   recognize: (bytes, model) => ipcRenderer.invoke("nuni:asr", bytes, model),
   cancel: () => ipcRenderer.send("nuni:cancel"),
 });
+contextBridge.exposeInMainWorld("nuniClipboard", {
+  write: (text) => ipcRenderer.invoke("nuni:copy", text),
+});
+contextBridge.exposeInMainWorld("nuniDialog", {
+  confirm: (message) => ipcRenderer.sendSync("nuni:confirm", String(message ?? "")),
+});
+let channel = "";
 contextBridge.exposeInMainWorld("nuniAI", {
+  setChannel: (key) => { if (/^[a-f0-9-]{36}$/.test(key)) channel = key; },
   request: async (action, id, prompt, audio) => {
-    const result = await ipcRenderer.invoke("nuni:connector", action, id, prompt, audio);
+    const result = await ipcRenderer.invoke("nuni:connector", action, id, prompt, audio, channel);
     if (!result.ok) throw Error(result.message);
     return result.value;
   },

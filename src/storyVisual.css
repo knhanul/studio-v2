@@ -1,0 +1,337 @@
+#root .visualBoard .soundFold {
+  flex: none;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: white;
+  max-height: 40vh;
+  overflow: auto;
+}
+#root
+  .visualBoard
+  :is(.soundFold, .pauseInfo, .commonLook, .timingFold)
+  > summary {
+  cursor: pointer;
+  padding: 8px 12px;
+  color: #38557a;
+  font-size: 13px;
+  font-weight: 600;
+}
+.soundFold > summary span {
+  float: right;
+  color: var(--blue);
+}
+.soundFold em {
+  color: #ae5200;
+  font-style: normal;
+}
+#root .soundFold .storyAudio {
+  border: none;
+  border-top: 1px solid var(--edge);
+}
+#root .takeLine {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+}
+#root .takeLine select {
+  width: min(65%, 330px);
+  margin: 0;
+}
+.pauseInfo > p,
+.pauseInfo .quiet {
+  padding: 0 12px;
+}
+#root .visualBoard .storyCols {
+  grid-template-columns: clamp(154px, 15vw, 222px) minmax(0, 1fr) clamp(
+      288px,
+      25vw,
+      340px
+    );
+}
+#root .visualBoard .storyCols > div {
+  padding: 14px;
+  min-height: 0;
+  overflow: auto;
+}
+#root .visualBoard .storyCols h2 {
+  font-size: 16px;
+  margin: 0;
+}
+#root .visualBoard .storyCols h2 small {
+  font-weight: 400;
+  font-size: 12px;
+  margin-left: 6px;
+}
+#root .visualHeading,
+#root .modeHead,
+#root .boardMore {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#root .visualChoice p,
+#root .storyOptions p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #48617d;
+  margin: 7px 0 9px;
+  word-break: keep-all;
+}
+#root .visualHeading .galleryLink {
+  color: #fff;
+  background: #235ab1;
+  font-weight: 600;
+  padding: 7px 12px;
+}
+.galleryLink span {
+  margin-left: 6px;
+  color: #d4ebff;
+}
+.visualSamples {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+#root .visualSamples button {
+  padding: 0;
+  border: 1px solid #d6dfec;
+  border-radius: 8px;
+  overflow: hidden;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: #274260;
+  background: #f8fafc;
+  min-width: 0;
+}
+#root .visualSamples button .stylePreviewBox {
+  border-radius: 0;
+  max-height: 155px;
+}
+#root .visualSamples button span {
+  display: block;
+  padding: 6px 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#root .visualSamples button:hover,
+#root .visualSamples button.appliedLook {
+  border-color: #245fbe;
+  background: #eaf2ff;
+  color: #164eaa;
+  box-shadow: 0 0 0 1px #245fbe;
+}
+#root .visualBoard .commonLook {
+  margin: 6px 0 10px;
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--edge);
+}
+#root .visualBoard .commonLook > summary {
+  padding-left: 0;
+}
+#root .visualBoard .fieldLabel {
+  display: block;
+  font-size: 12px;
+  color: #435d7a;
+  margin: 8px 0 3px;
+  padding: 0;
+  font-weight: 600;
+}
+#root .visualBoard .shotEdit :is(input:not([type="range"]), textarea, select) {
+  font:
+    14px/1.5 "Segoe UI",
+    "Malgun Gothic",
+    sans-serif;
+  padding: 7px 9px;
+  margin: 0;
+  border-radius: 6px;
+}
+#root .visualBoard .shotEdit textarea {
+  min-height: 66px;
+}
+#root .visualBoard .shotEdit .row > input {
+  flex: 1;
+}
+#root .visualBoard .shotEdit .row > select {
+  flex: none;
+  width: 110px;
+}
+#root .visualBoard .timingFold {
+  margin-top: 10px;
+  background: #f4f7fb;
+  border-radius: 6px;
+}
+#root .visualBoard .timingFold[open] {
+  padding: 0 10px 8px;
+}
+#root .modeHead > div {
+  font-size: 12px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: #526988;
+}
+#root .modeHead select {
+  width: 76px;
+  margin: 0;
+  padding: 4px 6px;
+}
+#root .visualBoard .methodCards label {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  border: 1px solid #d6dfec;
+  border-radius: 8px;
+  padding: 10px;
+  margin: 8px 0;
+  cursor: pointer;
+}
+#root .visualBoard .methodCards label.picked {
+  color: #174f9e;
+  background: #eef5ff;
+  border-color: #729de1;
+}
+#root .methodCards label input[type="radio"] {
+  width: 15px;
+  min-width: 15px;
+  height: 15px;
+  margin: 2px 0;
+  padding: 0;
+  accent-color: #215aba;
+}
+#root .methodCards label b {
+  font-size: 14px;
+}
+#root .methodCards small,
+#root .draftTools small {
+  display: block;
+  color: #536d87;
+  line-height: 1.45;
+  font-size: 12px;
+  margin-top: 4px;
+  word-break: keep-all;
+  font-weight: 400;
+}
+#root .draftTools,
+#root .boardCommit {
+  border-top: 1px solid var(--edge);
+  margin-top: 14px;
+  padding-top: 14px;
+}
+#root .draftTools button,
+#root .boardCommit > .primary {
+  width: 100%;
+  padding: 8px;
+  margin: 0 0 5px;
+  font-weight: 600;
+}
+#root .boardCommit > b {
+  display: block;
+  color: #174f9e;
+  margin: 0 0 8px;
+}
+#root .boardMore button {
+  padding: 5px 8px;
+  font-size: 12px;
+}
+#root .visualBoard .storyOptions .aiContext {
+  margin-bottom: 0;
+}
+@media (max-height: 760px) {
+  #root .visualBoard .storyCols > div {
+    padding: 10px;
+  }
+  #root .methodCards label {
+    padding: 7px;
+    margin: 6px 0;
+  }
+  #root .draftTools,
+  #root .boardCommit {
+    padding-top: 8px;
+    margin-top: 8px;
+  }
+  #root .visualSamples button .stylePreviewBox {
+    max-height: 95px;
+  }
+  #root .visualBoard .fieldLabel {
+    margin: 5px 0 2px;
+  }
+}
+@media (max-width: 1000px) {
+  #root .visualBoard .storyCols {
+    grid-template-columns: 128px minmax(0, 1fr) 251px;
+  }
+  #root .visualBoard .storyCols > div {
+    padding: 8px;
+  }
+  #root .visualSamples {
+    gap: 4px;
+  }
+  #root .visualSamples button span {
+    font-size: 11px;
+  }
+}
+#root .visualBoard .shotEdit label.fieldLabel {
+  border: 0;
+  cursor: default;
+  background: none;
+  filter: none;
+}
+#root .visualBoard .boardConnection .aiContext:has([data-phase="ok"]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 9px;
+}
+#root .visualBoard .boardConnection .aiContext .actionItems {
+  margin-top: 0;
+}
+#root .visualBoard .boardConnection .aiContext .actionItems button {
+  padding: 4px 7px;
+}
+#root .visualBoard .shotEdit .row h2 {
+  white-space: nowrap;
+}
+#root .visualBoard .shotEdit .visualHeading h2 small {
+  color: #58718f;
+}
+@media (max-height: 760px) {
+  #root .visualBoard .methodCards label {
+    margin: 5px 0;
+    padding: 6px;
+  }
+  #root .visualBoard .draftTools p {
+    margin: 5px 0;
+  }
+  #root .visualBoard .shotEdit .visualSamples .stylePreviewBox {
+    max-height: 78px;
+  }
+  #root .visualBoard .shotEdit textarea {
+    min-height: 48px;
+    height: 52px;
+  }
+  #root .visualBoard .shotEdit .fieldLabel {
+    margin: 4px 0 1px;
+  }
+  #root
+    .visualBoard
+    .shotEdit
+    :is(input:not([type="range"]), textarea, select) {
+    padding: 5px 7px;
+  }
+  #root .visualBoard .commonLook {
+    margin: 3px 0 5px;
+    padding: 0;
+  }
+  #root .visualBoard .shotEdit summary {
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+  #root .visualBoard .draftTools button {
+    padding: 5px;
+  }
+}

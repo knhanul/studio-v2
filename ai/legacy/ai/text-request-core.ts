@@ -40,7 +40,7 @@ export interface TextAdapter {
   checkTextVideo?(): Promise<string | null>;
   /** 보내기 전 확인. 안 되면 이유 */
   check(): Promise<string | null>;
-  ask(prompt: string, o: {signal?: AbortSignal; timeoutMs?: number; jobId?: string; onSent?: () => void; onProgress?: (chars: number) => void; mode?: 'image' | 'video' | 'text-video'; sceneId?: string; projectId?: string}): Promise<TextResult>;
+  ask(prompt: string, o: {signal?: AbortSignal; timeoutMs?: number; jobId?: string; onSent?: () => void; onProgress?: (chars: number) => void; mode?: 'image' | 'video' | 'text-video'; sceneId?: string; projectId?: string; reference?:string}): Promise<TextResult>;
 }
 
 /** 답 글 안의 코드 블록(```json … ```) — 검사 함수가 후보로 씀 (R7) */

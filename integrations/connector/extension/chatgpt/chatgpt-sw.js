@@ -8,7 +8,7 @@ const PROTOCOL_VERSION = 1;
 /** ChatGPT 연결 프로토콜 수준 (content.js·host.mjs·앱과 같아야 함) */
 const CHATGPT_PROTOCOL = 1;
 /** 이 서비스 워커 코드의 빌드 표식 — manifest 버전과 같아야 함(정적 점검) */
-const BG_BUILD = '1.0.7';
+const BG_BUILD = '1.1.0';
 const SW_FILE = 'chatgpt/chatgpt-sw.js';
 const SW_STARTED_AT = new Date().toISOString();
 const CONTENT_FILES = ['chatgpt/chatgpt-selectors.js', 'web/web-dom.js', 'chatgpt/content.js'];

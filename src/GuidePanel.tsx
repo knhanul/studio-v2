@@ -16,7 +16,38 @@ import {
 import type { Project } from "./model.ts";
 
 const signs = { join: "↗ 이어서", short: "/ 호흡", long: "// 여운", free: "" };
-function Annotated({ text, row }: { text: string; row: Mark }) {
+type MarkKind = "emphasis" | "breath" | "join" | "short" | "long";
+const markHelp: Record<MarkKind, { label: string; desc: string }> = {
+  emphasis: {
+    label: "노란 밑줄 (강조어)",
+    desc: "목소리에 살짝 힘을 주거나 또렷하게 감정을 실어 읽을 핵심 단어입니다.",
+  },
+  breath: {
+    label: "/ (행 안 쉼표)",
+    desc: "문장 중간에서 가볍게 숨을 고르며 잠깐 쉬어가는 지점입니다.",
+  },
+  join: {
+    label: "↗ 이어서",
+    desc: "행이 바뀌어도 끊지 말고 다음 행으로 자연스럽게 이어서 읽으세요.",
+  },
+  short: {
+    label: "/ 호흡",
+    desc: "행 끝에서 짧게 숨을 고른 뒤 다음 행으로 넘어갑니다.",
+  },
+  long: {
+    label: "// 여운",
+    desc: "행 끝에서 조금 길게 멈추어 감정의 여운을 남깁니다.",
+  },
+};
+function Annotated({
+  text,
+  row,
+  onPick,
+}: {
+  text: string;
+  row: Mark;
+  onPick?: (kind: MarkKind) => void;
+}) {
   const start = row.emphasis ? text.indexOf(row.emphasis) : -1;
   const end = start + row.emphasis.length;
   const breath =
@@ -36,9 +67,30 @@ function Annotated({ text, row }: { text: string; row: Mark }) {
         const s = text.slice(edges[i], n);
         return (
           <Fragment key={n}>
-            {start >= 0 && edges[i] >= start && n <= end ? <mark>{s}</mark> : s}
+            {start >= 0 && edges[i] >= start && n <= end ? (
+              <mark
+                className="clickableMark"
+                title={markHelp.emphasis.label + " · 클릭해 안내 보기"}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onPick?.("emphasis");
+                }}
+              >
+                {s}
+              </mark>
+            ) : (
+              s
+            )}
             {n === breath && (
-              <span className="breath" aria-label="가볍게 쉬기">
+              <span
+                className="breath clickableMark"
+                aria-label="가볍게 쉬기"
+                title={markHelp.breath.label + " · 클릭해 안내 보기"}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onPick?.("breath");
+                }}
+              >
                 {" "}
                 /{" "}
               </span>
@@ -47,7 +99,19 @@ function Annotated({ text, row }: { text: string; row: Mark }) {
         );
       })}
       {signs[row.end] && (
-        <span className={"ending " + row.end}>{signs[row.end]}</span>
+        <span
+          className={"ending clickableMark " + row.end}
+          title={
+            (row.end !== "free" ? markHelp[row.end].label : "") +
+            " · 클릭해 안내 보기"
+          }
+          onClick={(e) => {
+            e.stopPropagation();
+            if (row.end !== "free") onPick?.(row.end);
+          }}
+        >
+          {signs[row.end]}
+        </span>
       )}
     </>
   );
@@ -68,6 +132,7 @@ export function Reader({
       ? last
       : "all";
   });
+  const [legend, setLegend] = useState<MarkKind | "all" | null>(null);
   const ref = useRef<HTMLElement>(null);
   const guide = current(p.guide, p) ? p.guide : undefined;
   const live = at !== undefined;
@@ -130,12 +195,52 @@ export function Reader({
                 {["전체 가이드", "호흡·강조", "이어 보기", "원문만"][i]}
               </button>
             ))}
+            <button
+              type="button"
+              className={legend ? "active" : ""}
+              aria-expanded={!!legend}
+              onClick={() => setLegend((cur) => (cur ? null : "all"))}
+              title="원문에 표시된 노란 밑줄과 호흡 기호 설명 보기"
+            >
+              표시 안내 ?
+            </button>
           </div>
         )}
       </div>
+      {guide && legend && (
+        <div className="markLegend" role="note">
+          <div className="row">
+            <b>낭송 표시 안내</b>
+            <button type="button" onClick={() => setLegend(null)}>
+              닫기
+            </button>
+          </div>
+          <ul>
+            {(Object.keys(markHelp) as MarkKind[]).map((k) => (
+              <li key={k} className={legend === k ? "picked" : ""}>
+                <span className={"legendSample " + k}>
+                  {k === "emphasis" ? (
+                    <mark>강조어</mark>
+                  ) : k === "breath" ? (
+                    "/"
+                  ) : (
+                    signs[k]
+                  )}
+                </span>
+                <span>
+                  <b>{markHelp[k].label}</b> — {markHelp[k].desc}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <small>
+            표시를 숨기고 원문만 보려면 위의 ‘원문만’ 버튼을 누르세요.
+          </small>
+        </div>
+      )}
       <article
         ref={ref}
-        style={{ fontSize: size }}
+        style={{ fontSize: size, lineHeight: live ? 1.65 : 1.6 }}
         className={live ? "prompter" : undefined}
       >
         {!guide && live
@@ -191,6 +296,9 @@ export function Reader({
                         <Annotated
                           text={s}
                           row={join ? { ...row, end: "free" } : row}
+                          onPick={(kind) =>
+                            setLegend((cur) => (cur === kind ? null : kind))
+                          }
                         />
                       )}
                     </div>
@@ -317,11 +425,15 @@ export function GuidePanel({
               "낭송실에서 호흡과 강조 표시를 볼 수 있습니다."
             : p.guide
               ? "작품 정보가 바뀌어 이전 가이드를 숨겼습니다. 다시 작성해 주세요."
-              : "이어 읽을 곳과 강조할 말을 미리 표시하세요."}
+              : "화자의 감정과 쉬어 읽을 곳, 강조할 말을 정합니다."}
         </p>
         <Ribbon label="작품 분석" disabled={false}>
-          <button className="wide" disabled={!lines.length} onClick={open}>
-            {same ? "가이드 검토·수정" : "작품 분석·낭송 가이드"}
+          <button
+            className="primary wide"
+            disabled={!lines.length}
+            onClick={open}
+          >
+            {same ? "가이드 보기·수정" : "낭송 가이드 열기"}
           </button>
         </Ribbon>
       </div>

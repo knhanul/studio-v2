@@ -1,3 +1,11 @@
+import { useSyncExternalStore } from "react";
+import {
+  advice,
+  labels,
+  createMonitor,
+  browserAI,
+  type Status,
+} from "./connection";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { makePrompt, receive, names, type Provider } from "./assist.ts";
 import type { Word, Candidate } from "./align.ts";
@@ -5,6 +13,7 @@ import type { Take } from "./model.ts";
 declare global {
   interface Window {
     nuniAI?: {
+      setChannel?:(key:string)=>void;
       request: (
         action: string,
         id: string,
@@ -26,6 +35,7 @@ export const savedMediaAI = (): "gemini" | "grok" => {
 };
 export const saveMediaAI = (v: "gemini" | "grok") => {
   localStorage.setItem("nuni-v2-media-ai", v);
+  localStorage.setItem("nuni-v2-ai",v);
   window.dispatchEvent(new Event("nuni-ai-select"));
 };
 export function Select({
@@ -56,17 +66,104 @@ export function Select({
     </select>
   );
 }
-export function AISettings() {
+const monitor = createMonitor((id) => window.nuniAI!.request("check", id));
+const manual: Status = { phase: "manual", detail: "", at: 0 };
+function useProvider() {
+  const [id, set] = useState(saved);
+  useEffect(() => {
+    const sync = () => set(saved());
+    window.addEventListener("nuni-ai-select", sync);
+    return () => window.removeEventListener("nuni-ai-select", sync);
+  }, []);
+  return id;
+}
+function useConnection(id: Provider) {
+  return useSyncExternalStore(monitor.subscribe, () =>
+    window.nuniAI ? monitor.get(id) : manual,
+  );
+}
+function Signal({ id, status }: { id: Provider; status: Status }) {
+  return (
+    <span aria-live="polite" className="signal" data-phase={status.phase}>
+      {names[id]} · {labels[status.phase]}
+    </span>
+  );
+}
+export function AIContext({
+  provider,
+  locked = false,
+}: {
+  provider?: Provider;
+  locked?: boolean;
+}) {
+  const base = useProvider(),
+    id = provider ?? base,
+    status = useConnection(id);
+  const open = () =>
+    window.dispatchEvent(new CustomEvent("nuni-open-ai", { detail: id }));
+  return (
+    <div className="aiContext">
+      <Signal id={id} status={status} />
+      {status.phase !== "ok" && <p>{advice(id, status)}</p>}
+      {window.nuniAI && !locked && (
+        <div className="actionItems">
+          {status.phase !== "ok" && (
+            <button
+              disabled={status.phase === "checking"}
+              onClick={() => monitor.check(id, true)}
+            >
+              다시 확인
+            </button>
+          )}
+          <button onClick={open}>연결 설정</button>
+        </div>
+      )}
+    </div>
+  );
+}
+export function AISettings({ locked = false }: { locked?: boolean }) {
   const dlg = useRef<HTMLDialogElement>(null);
-  const [id, set] = useState(saved),
-    [message, say] = useState(""),
+  const base = useProvider(),
+    current = useConnection(base);
+  const [target, setTarget] = useState<Provider | null>(null);
+  const id = target ?? base,
+    status = useConnection(id);
+  const [message, say] = useState(""),
     [waiting, busy] = useState(false);
-  const web = ["gemini", "grok", "chatgpt"].includes(id);
+  const web = browserAI(id);
+  useEffect(() => {
+    if (!window.nuniAI || locked) return;
+    const refresh = () => {
+      if (!dlg.current?.open) void monitor.check(base);
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [base, locked]);
+  useEffect(() => {
+    function open(e: Event) {
+      if (locked || waiting) return;
+      const requested = (e as CustomEvent<Provider>).detail;
+      setTarget(requested === base ? null : requested);
+      say("");
+      dlg.current?.showModal();
+    }
+    window.addEventListener("nuni-open-ai", open);
+    return () => window.removeEventListener("nuni-open-ai", open);
+  }, [base, locked, waiting]);
   async function action(kind: string) {
+    say("");
     busy(true);
-    say("확인 중…");
     try {
-      say(await window.nuniAI!.request(kind, id));
+      if (kind === "check") await monitor.check(id, true);
+      else {
+        const result = await window.nuniAI!.request(kind, id);
+        if (kind === "register") monitor.put(id, "registered", result);
+        else {
+          say(result);
+          if (kind === "pick") monitor.put(id, "unknown");
+        }
+      }
     } catch (e) {
       say(String(e));
     } finally {
@@ -76,63 +173,98 @@ export function AISettings() {
   return (
     <>
       <button
+        className="aiBadge"
+        disabled={locked}
+        title={
+          locked ? "작업이 끝난 후 연결을 변경할 수 있습니다" : "AI 연결 설정"
+        }
         onClick={() => {
-          set(saved());
+          setTarget(null);
           say("");
           dlg.current?.showModal();
         }}
       >
-        AI 연결
+        <Signal id={base} status={current} />
       </button>
-      <dialog ref={dlg} className="sync">
+      <dialog
+        ref={dlg}
+        className="sync connectionDialog"
+        onClose={() => {
+          setTarget(null);
+          say("");
+        }}
+      >
         <div className="row">
           <h2>AI 연결</h2>
           <button onClick={() => dlg.current?.close()}>닫기</button>
         </div>
-        <fieldset disabled={waiting}>
-          <Select
-            id={id}
-            set={(v) => {
-              set(v);
-              say("");
-            }}
-          />
-          <p>
-            {web
-              ? "기존 누니 스튜디오를 종료하고 Chrome에서 해당 AI 대화 하나를 열어 주세요. 기존 Connector가 있으면 먼저 연결 확인을 누르세요."
-              : "설치한 프로그램에서 먼저 계정 로그인을 완료하세요. 실행 파일은 자동 탐색하거나 직접 선택합니다."}
-          </p>
-          {window.nuniAI ? (
-            <div className="transport">
-              <button className="dark" onClick={() => action("check")}>
-                연결 확인
+        <fieldset disabled={waiting || locked}>
+          {target ? (
+            <p>이 작업에서 사용하는 AI입니다. 기본 AI는 {names[base]}입니다.</p>
+          ) : (
+            <Select
+              id={base}
+              set={(v) => {
+                say("");
+                if (window.nuniAI && browserAI(v)) void monitor.check(v, true);
+              }}
+            />
+          )}
+          <div className="aiContext" role="status">
+            <Signal id={id} status={status} />
+            {!!status.at && status.phase !== "checking" && (
+              <small>　{new Date(status.at).toLocaleTimeString("ko-KR")}</small>
+            )}
+            <p>{advice(id, status)}</p>
+            {status.detail && (
+              <details>
+                <summary>진단 결과</summary>
+                <p>{status.detail}</p>
+              </details>
+            )}
+            {window.nuniAI && (
+              <button
+                className="primary"
+                disabled={status.phase === "checking"}
+                onClick={() => action("check")}
+              >
+                다시 확인
               </button>
+            )}
+          </div>
+          {window.nuniAI && (
+            <details
+              key={id}
+              open={status.phase === "offline" || status.phase === "limited"}
+            >
+              <summary>
+                {web ? "확장 프로그램 및 호스트 설정" : "실행 파일 설정"}
+              </summary>
               {web ? (
                 <>
-                  <button onClick={() => action("extension")}>
-                    확장 폴더 열기
-                  </button>
-                  <button onClick={() => action("register")}>
-                    선택한 호스트 등록
-                  </button>
+                  <p>
+                    확장 폴더를 Chrome 확장 관리에서 불러오세요. 호스트 등록은
+                    이 서비스의 기존 Windows 등록 경로를 변경합니다.
+                  </p>
+                  <div className="actionItems">
+                    <button onClick={() => action("extension")}>
+                      확장 폴더 열기
+                    </button>
+                    <button
+                      disabled={status.phase === "checking"}
+                      onClick={() => action("register")}
+                    >
+                      선택한 호스트 등록
+                    </button>
+                  </div>
                 </>
               ) : (
                 <button onClick={() => action("pick")}>실행 파일 선택</button>
               )}
-            </div>
-          ) : (
-            <p className="hint">
-              자동 연결은 전체 소스의 Electron 앱에서 사용합니다. 여기서는
-              요청문 복사와 응답 붙여넣기를 지원합니다.
-            </p>
+            </details>
           )}
+          <p role="status">{message}</p>
         </fieldset>
-        <div role="status">{message}</div>
-        <p>
-          선택은 이 기기에 저장됩니다. 호스트 등록은 선택한 서비스의 기존
-          Windows 등록 경로를 변경합니다. 계정 비밀번호나 브라우저 쿠키를
-          가져오지 않습니다.
-        </p>
       </dialog>
     </>
   );

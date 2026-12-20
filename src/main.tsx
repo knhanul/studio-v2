@@ -7,17 +7,23 @@ import {
   detour,
   optional,
 } from "./workflow";
-import { Ribbon, Tools } from "./Ribbon";
+import { Ribbon } from "./Ribbon";
 
 import { ExportPanel } from "./ExportPanel";
 import { Timeline } from "./TimelinePanel.tsx";
 import { Media } from "./MediaPanel.tsx";
 import { Storyboard } from "./Storyboard";
 import { GuidePanel, Reader } from "./GuidePanel";
-import { AISettings } from "./AssistPanel";
+import { AISettings, AIContext } from "./AssistPanel";
 import { Sync } from "./Sync";
 import { Editor } from "./Editor";
-import React, { Component, useState as state, useEffect, useRef, type ReactNode } from "react";
+import React, {
+  Component,
+  useState as state,
+  useEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 class SurfaceError extends Component<
   { children: ReactNode; resetKey: string; onBack: () => void },
   { error: Error | null }
@@ -51,6 +57,7 @@ import {
   clock,
   lines,
   subtitles,
+  formatCaptionText,
   validate,
   removeTake,
   audioName,
@@ -63,10 +70,21 @@ import { input, analyze, monitor } from "./audio";
 import "./style.css";
 import "./desktop.css";
 import "./tracks.css";
+import "./workspace.css";
 
 import { Workshop } from "./Workshop";
 import { Notices, notify as show } from "./notice";
 import { session, persist, hasContent, type Session } from "./catalog.ts";
+
+declare global {
+  interface Window {
+    nuniDialog?: { confirm: (message: string) => boolean };
+  }
+}
+if (typeof window !== "undefined" && window.nuniDialog?.confirm) {
+  window.confirm = (message?: string) =>
+    window.nuniDialog!.confirm(String(message ?? ""));
+}
 function download(name: string, file: Blob | string) {
   const a = document.createElement("a");
   a.download = name.replace(/[\\/:*?"<>|]/g, "_");
@@ -75,6 +93,10 @@ function download(name: string, file: Blob | string) {
   if (typeof file !== "string")
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
+function readSize(key: string, fallback: number) {
+  const n = Number(localStorage.getItem("nuni-size-" + key));
+  return Number.isInteger(n) && n >= 12 && n <= 60 ? n : fallback;
+}
 function Studio({
   work,
   open,
@@ -82,10 +104,12 @@ function Studio({
   work: Session;
   open: (s?: Session) => void;
 }) {
+  React.useLayoutEffect(()=>{window.nuniAI?.setChannel?.(crypto.randomUUID())},[work.id]);
   const initial = work.p;
   const [p, set] = state(initial),
     [tab, go] = state(work.tab),
-    [size, font] = state(26),
+    [reading, setReading] = state(() => readSize("reading", 15)),
+    [recordSize, setRecordSize] = state(() => readSize("record", 18)),
     [status, save] = state("저장 중"),
     [busy, lock] = state(false);
   const [recording, rec] = state(false),
@@ -96,7 +120,7 @@ function Studio({
     [id, select] = state(""),
     [cursor, choose] = state(0);
   const audio = useRef<HTMLAudioElement>(null),
-    stop = useRef<null | (() => Promise<Blob>)>(null);
+    stop = useRef<null | ((suppressTimes?: number[]) => Promise<Blob>)>(null);
   const take = p.takes[p.active],
     cues = take?.cues || [],
     duration = take?.seconds || 0;
@@ -107,11 +131,15 @@ function Studio({
     [lead, setLead] = state(
       () => localStorage.getItem("nuni-countdown") !== "0",
     ),
+    [suppressKey, setSuppressKey] = state(
+      () => localStorage.getItem("nuni-suppress-key") !== "0",
+    ),
     [probe, listen] = state(-1),
     [naming, rename] = state<number>(),
     [taps, setTaps] = state<number[]>([]);
   // Prompter: when each line's reading began, in seconds from the recording start.
   const tapped = useRef<number[]>([]),
+    keyTaps = useRef<number[]>([]),
     began = useRef(0);
   const rows = React.useMemo(() => lines(p.body).length, [p.body]);
   const frozen = busy || recording || editing || switching || count > 0;
@@ -125,7 +153,35 @@ function Studio({
       (localStorage.getItem("nuni-rail") ??
         (window.innerWidth <= 1200 ? "1" : "0")) === "1",
   );
-  const [slot, place] = state<HTMLDivElement | null>(null);
+  const size = tab === 1 ? recordSize : reading;
+  function font(n: number) {
+    (tab === 1 ? setRecordSize : setReading)(n);
+    localStorage.setItem(
+      "nuni-size-" + (tab === 1 ? "record" : "reading"),
+      String(n),
+    );
+  }
+  const zoomTools = (
+    <div className="fontControls">
+      <span>글자 크기</span>
+      <button
+        aria-label="글자 작게"
+        disabled={size <= 12}
+        onClick={() => font(Math.max(12, size - 2))}
+      >
+        가−
+      </button>
+      <output>{size}px</output>
+      <button
+        aria-label="글자 크게"
+        disabled={size >= 60}
+        onClick={() => font(Math.min(60, size + 2))}
+      >
+        가＋
+      </button>
+      <button onClick={() => font(tab === 1 ? 18 : 15)}>기본값</button>
+    </div>
+  );
   function move(i: number) {
     if (frozen || i === tab || !progress.access[i] || !leave()) return;
     reset();
@@ -169,12 +225,24 @@ function Studio({
     save("저장 중");
     set((old) => ({ ...old, ...change }));
   };
-  const edit = (change: Partial<Take>) =>
-    update({
-      takes: p.takes.map((t) => (t === take ? { ...t, ...change } : t)),
+  const edit = (change: Partial<Take> | ((t: Take) => Partial<Take>)) => {
+    save("저장 중");
+    set((old) => {
+      const cur = old.takes[old.active];
+      if (!cur) return old;
+      const delta = typeof change === "function" ? change(cur) : change;
+      return {
+        ...old,
+        takes: old.takes.map((t, idx) =>
+          idx === old.active ? { ...t, ...delta } : t,
+        ),
+      };
     });
+  };
   const patch = (i: number, v: Partial<Cue>) =>
-    edit({ cues: cues.map((c, j) => (i === j ? { ...c, ...v } : c)) });
+    edit((t) => ({
+      cues: (t.cues || []).map((c, j) => (i === j ? { ...c, ...v } : c)),
+    }));
   const refresh = () =>
     navigator.mediaDevices
       ?.enumerateDevices()
@@ -374,11 +442,17 @@ function Studio({
     if (!end) return;
     stop.current = null;
     const marks = tapped.current;
+    const clicks = suppressKey ? keyTaps.current : [];
     tapped.current = [];
+    keyTaps.current = [];
     lock(true);
     rec(false);
     try {
-      await add(await end(), "녹음 " + (p.takes.length + 1) + ".wav", marks);
+      await add(
+        await end(clicks),
+        "녹음 " + (p.takes.length + 1) + ".wav",
+        marks,
+      );
     } catch {
       show(
         "녹음을 마무리하지 못했습니다. 마이크 연결을 확인하고 다시 녹음하세요.",
@@ -444,6 +518,7 @@ function Studio({
       );
       began.current = performance.now();
       tapped.current = rows ? [0] : [];
+      keyTaps.current = [];
       setTaps(tapped.current);
       rec(true);
       // Space taps lines; keep it from pressing the focused record button.
@@ -461,14 +536,21 @@ function Studio({
   }
   function tap() {
     if (!stop.current || tapped.current.length > rows) return;
-    tapped.current = [
-      ...tapped.current,
-      (performance.now() - began.current) / 1000,
-    ];
+    const sec = (performance.now() - began.current) / 1000;
+    tapped.current = [...tapped.current, sec];
+    keyTaps.current = [...keyTaps.current, sec];
     setTaps(tapped.current);
+    // Pressing Space on the final line completes and saves the recording automatically.
+    if (rows && tapped.current.length > rows) {
+      window.setTimeout(() => {
+        void finish();
+      }, 120);
+    }
   }
   function untap() {
     if (tapped.current.length <= (rows ? 1 : 0)) return;
+    const sec = (performance.now() - began.current) / 1000;
+    keyTaps.current = [...keyTaps.current, sec];
     tapped.current = tapped.current.slice(0, -1);
     setTaps(tapped.current);
   }
@@ -576,8 +658,8 @@ function Studio({
         <b>
           <i>∿</i> NUNI <span>Studio</span>
         </b>
-        <small>v2 · 0.20.0</small>
-        {!frozen && <AISettings />}
+        <small>v2 · 0.23.0</small>
+        <AISettings locked={frozen} />
         <div className="spacer" title={title}>
           {title}
         </div>
@@ -745,19 +827,12 @@ function Studio({
           </nav>
         </div>
         <div className="desk">
-          <div className="ribbon">
-            <div className="ribbonTitle">
-              <strong>STEP {String(pos + 1).padStart(2, "0")}</strong>
-              <h2>{steps[tab]}</h2>
-            </div>
-            <div className="commands" ref={place} />
-          </div>
-          <Tools.Provider value={slot}>
-            <div className="surface" key={tab}>
-              <SurfaceError
-                resetKey={tab + "-" + p.active}
-                onBack={() => go(Math.max(0, tab - 1))}
-              >
+          <span className="compactTitle">{steps[tab]}</span>
+          <div className="surface" key={tab}>
+            <SurfaceError
+              resetKey={tab + "-" + p.active}
+              onBack={() => go(Math.max(0, tab - 1))}
+            >
               {tab === 7 && take ? (
                 <ExportPanel
                   onRendered={rendered}
@@ -820,30 +895,6 @@ function Studio({
                   <section>
                     {tab === 0 ? (
                       <>
-                        <Ribbon label="문서">
-                          <button
-                            onClick={() =>
-                              document
-                                .querySelector<HTMLTextAreaElement>(".body")
-                                ?.focus()
-                            }
-                          >
-                            원문 입력
-                          </button>
-                          <button
-                            disabled={!p.body.trim()}
-                            onClick={() =>
-                              download(
-                                title + ".txt",
-                                new Blob([p.body], {
-                                  type: "text/plain;charset=utf-8",
-                                }),
-                              )
-                            }
-                          >
-                            원문 저장
-                          </button>
-                        </Ribbon>
                         <div className="row">
                           <h2>작품 원문</h2>
                           <small>
@@ -865,6 +916,7 @@ function Studio({
                         />
                         <textarea
                           className="body"
+                          style={{ fontSize: size }}
                           placeholder="이곳에 시를 붙여 넣으세요.&#10;행과 연 사이의 빈 줄도 그대로 유지됩니다."
                           value={p.body}
                           onChange={(e) => update({ body: e.target.value })}
@@ -877,18 +929,6 @@ function Studio({
                       <>
                         <div className="row">
                           <h2>{title}</h2>
-                          <div>
-                            <button
-                              onClick={() => font(Math.max(16, size - 2))}
-                            >
-                              가−
-                            </button>{" "}
-                            <button
-                              onClick={() => font(Math.min(60, size + 2))}
-                            >
-                              가＋
-                            </button>
-                          </div>
                         </div>
                         <Reader
                           p={p}
@@ -910,12 +950,14 @@ function Studio({
                               번호를 누르세요.
                             </small>
                           )}
-                          <Ribbon label="원문" disabled={false}>
-                            <button onClick={reload}>원문 다시 적용</button>
-                          </Ribbon>
                         </div>
-                        <div className="preview">
-                          {current?.text || "자막 미리보기"}
+                        <div
+                          className="preview"
+                          style={{ whiteSpace: "pre-line" }}
+                        >
+                          {current?.text
+                            ? formatCaptionText(current.text)
+                            : "자막 미리보기 (긴 자막에 / 를 넣으면 줄바꿈됩니다)"}
                         </div>
                         <div className="cue head">
                           <span>순서</span>
@@ -954,7 +996,11 @@ function Studio({
                                 {i + 1}
                               </button>
                               <input
+                                type="text"
+                                aria-label={`${i + 1}행 자막 내용`}
+                                placeholder="자막 내용을 입력하세요"
                                 value={c.text}
+                                onFocus={() => choose(i)}
                                 onChange={(e) =>
                                   patch(i, { text: e.target.value })
                                 }
@@ -963,17 +1009,20 @@ function Studio({
                                 <input
                                   key={k}
                                   type="number"
+                                  aria-label={`${i + 1}행 ${k === "start" ? "시작" : "끝"} 시각`}
                                   min="0"
                                   step=".001"
                                   value={c[k] ?? ""}
-                                  onChange={(e) =>
-                                    patch(i, {
-                                      [k]:
-                                        e.target.value === ""
-                                          ? null
-                                          : Number(e.target.value),
-                                    })
-                                  }
+                                  onFocus={() => choose(i)}
+                                  onChange={(e) => {
+                                    if (e.target.value === "") {
+                                      patch(i, { [k]: null });
+                                      return;
+                                    }
+                                    const n = Number(e.target.value);
+                                    if (Number.isFinite(n))
+                                      patch(i, { [k]: n });
+                                  }}
                                 />
                               ))}
                               <button
@@ -1029,20 +1078,45 @@ function Studio({
                               빈 줄로 연을 구분합니다. 녹음은 줄바꿈과 관계없이
                               이어서 읽을 수 있습니다.
                             </p>
+                            <Ribbon label="문서">
+                              <button
+                                onClick={() =>
+                                  document
+                                    .querySelector<HTMLTextAreaElement>(".body")
+                                    ?.focus()
+                                }
+                              >
+                                원문 입력
+                              </button>
+                              <button
+                                disabled={!p.body.trim()}
+                                onClick={() =>
+                                  download(
+                                    title + ".txt",
+                                    new Blob([p.body], {
+                                      type: "text/plain;charset=utf-8",
+                                    }),
+                                  )
+                                }
+                              >
+                                원문 저장
+                              </button>
+                            </Ribbon>
+                            {zoomTools}
                           </>
                         ) : (
                           <>
-                            <strong>낭송 방향</strong>
-                            <h2>
-                              {progress.guide
-                                ? p.guide?.theme || "분석 완료"
-                                : "분석과 호흡 표시"}
-                            </h2>
-                            <p>
-                              {progress.guide
-                                ? p.guide?.speaker
-                                : "가이드를 열어 화자, 정서, 호흡과 강조할 말을 정하세요."}
-                            </p>
+                            <strong>
+                              작품 분석 ·{" "}
+                              {progress.guide ? "분석 완료" : "선택 사항"}
+                            </strong>
+                            {progress.guide && (
+                              <p>
+                                {[p.guide?.theme, p.guide?.speaker]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
+                            )}
                           </>
                         )}
                         {tab === 8 && (
@@ -1057,9 +1131,36 @@ function Studio({
                             }}
                           />
                         )}
+                        {tab === 8 && (
+                          <>
+                            <AIContext />
+                            {zoomTools}
+                          </>
+                        )}
                       </>
                     ) : tab === 1 ? (
                       <>
+                        <div className="recordAction">
+                          <Ribbon label="녹음" disabled={false}>
+                            <button
+                              className="record"
+                              disabled={busy}
+                              onClick={
+                                recording
+                                  ? finish
+                                  : count
+                                    ? () => countdown(0)
+                                    : record
+                              }
+                            >
+                              {recording
+                                ? "■ 녹음 완료"
+                                : count
+                                  ? "취소 · " + count
+                                  : "● 녹음 시작"}
+                            </button>
+                          </Ribbon>
+                        </div>
                         <h2>마이크</h2>
                         <select
                           value={id}
@@ -1150,36 +1251,33 @@ function Studio({
                                   title="Space 또는 ↓"
                                 >
                                   {taps.length >= rows
-                                    ? "마지막 행 끝 · Space"
+                                    ? "마지막 행 끝 · 녹음 완료 (Space)"
                                     : "다음 행 · Space"}
                                 </button>
                               </div>
                             </div>
                           ) : (
                             <small className="prompterHint">
-                              녹음 시작과 함께 첫 행이 시작됩니다. 다음 행으로 넘어갈 때 Space를 누르면 자막
-                              시간이 함께 기록됩니다. 누르지 않아도 됩니다.
+                              녹음 시작과 함께 첫 행이 시작됩니다. 다음 행으로
+                              넘어갈 때 Space를 누르며, 마지막 행에서 Space를
+                              누르면 녹음이 자동 완료됩니다.
                             </small>
                           ))}
-                        <Ribbon label="녹음" disabled={false}>
-                          <button
-                            className="record"
-                            disabled={busy}
-                            onClick={
-                              recording
-                                ? finish
-                                : count
-                                  ? () => countdown(0)
-                                  : record
-                            }
-                          >
-                            {recording
-                              ? "■ 녹음 완료"
-                              : count
-                                ? "취소 · " + count
-                                : "● 녹음 시작"}
-                          </button>
-                        </Ribbon>
+                        <label className="omit">
+                          <input
+                            type="checkbox"
+                            checked={suppressKey}
+                            disabled={recording || count > 0}
+                            onChange={(e) => {
+                              setSuppressKey(e.target.checked);
+                              localStorage.setItem(
+                                "nuni-suppress-key",
+                                e.target.checked ? "1" : "0",
+                              );
+                            }}
+                          />
+                          스페이스바 클릭음 자동 제거
+                        </label>
                         <label className="omit">
                           <input
                             type="checkbox"
@@ -1199,9 +1297,14 @@ function Studio({
                           쉼이 길어져도 계속 녹음합니다. 완료를 누르면 새
                           테이크로 저장됩니다.
                         </p>
+                        {zoomTools}
                       </>
                     ) : (
                       <>
+                        <h2>자막 맞추기</h2>
+                        <p>
+                          자동으로 시간을 맞추거나 재생하며 직접 지정하세요.
+                        </p>
                         <label className="omit">
                           <input
                             type="checkbox"
@@ -1222,6 +1325,11 @@ function Studio({
                           }}
                           suggest={progress.pending}
                         />
+                        <AIContext />
+                        <Ribbon label="원문" disabled={false}>
+                          <button onClick={reload}>원문 다시 적용</button>
+                        </Ribbon>
+
                         {take.previous && (
                           <button
                             className="wide"
@@ -1320,6 +1428,8 @@ function Studio({
                         <hr />
                         <div className="row">
                           <h2>테이크 {p.takes.length}</h2>
+                        </div>
+                        <div>
                           <Ribbon label="음성" disabled={false}>
                             <label className={frozen ? "off" : ""}>
                               음성 가져오기
@@ -1433,69 +1543,81 @@ function Studio({
                         )}
                       </>
                     )}
+                    {tab < 4 && take && !frozen && (
+                      <>
+                        <hr />
+                        <h2>선택한 음성</h2>
+                        <p>{take.name}</p>
+                        <div className="actionItems">
+                          {tab !== 1 && (
+                            <button
+                              onClick={() => {
+                                reset();
+                                go(2);
+                              }}
+                            >
+                              음성 편집 →
+                            </button>
+                          )}
+                          <button
+                            onClick={() => download(audioName(take), take.data)}
+                          >
+                            음성 저장 ↓
+                          </button>
+                          {tab === 0 && (
+                            <button onClick={() => move(3)}>
+                              자막 맞추기 →
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    )}
                   </aside>
                 </div>
               )}
-              </SurfaceError>
-            </div>
-            {tab < 4 && tab !== 2 && take && !frozen && (
-              <footer>
-                <audio
-                  ref={audio}
-                  key={p.active}
-                  src={take.data}
-                  onTimeUpdate={(e) => tick(e.currentTarget.currentTime)}
-                  onPlay={() => play(true)}
-                  onPause={() => play(false)}
-                />
-                <button className="play" onClick={toggle}>
-                  {playing ? "Ⅱ" : "▶"}
-                </button>
-                <div>
-                  <b>{clock(time)}</b>
-                  <br />
-                  <small>{clock(duration)}</small>
-                </div>
-                <div className="wave">
-                  {take.peaks.map((v, i) => (
-                    <div
-                      key={i}
-                      style={{
-                        height: Math.max(3, 100 * Math.sqrt(v)) + "%",
-                        background:
-                          i / 230 < time / duration ? "#4264df" : "#bec8dc",
-                      }}
-                    />
-                  ))}
-                  <input
-                    aria-label="재생 위치"
-                    type="range"
-                    min={0}
-                    max={duration}
-                    step=".001"
-                    value={time}
-                    onChange={(e) => seek(+e.target.value)}
-                  />
-                </div>
-                {tab !== 1 && (
-                  <button
-                    onClick={() => {
-                      reset();
-                      go(2);
+            </SurfaceError>
+          </div>
+          {tab < 4 && tab !== 2 && take && !frozen && (
+            <footer>
+              <audio
+                ref={audio}
+                key={p.active}
+                src={take.data}
+                onTimeUpdate={(e) => tick(e.currentTarget.currentTime)}
+                onPlay={() => play(true)}
+                onPause={() => play(false)}
+              />
+              <button className="play" onClick={toggle}>
+                {playing ? "Ⅱ" : "▶"}
+              </button>
+              <div>
+                <b>{clock(time)}</b>
+                <br />
+                <small>{clock(duration)}</small>
+              </div>
+              <div className="wave">
+                {take.peaks.map((v, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      height: Math.max(3, 100 * Math.sqrt(v)) + "%",
+                      background:
+                        i / 230 < time / duration ? "#4264df" : "#bec8dc",
                     }}
-                  >
-                    음성 편집 →
-                  </button>
-                )}
-                <button onClick={() => download(audioName(take), take.data)}>
-                  음성 저장 ↓
-                </button>
-                {tab === 0 && (
-                  <button onClick={() => move(3)}>자막 맞추기 →</button>
-                )}
-              </footer>
-            )}
-          </Tools.Provider>
+                  />
+                ))}
+                <input
+                  aria-label="재생 위치"
+                  type="range"
+                  min={0}
+                  max={duration}
+                  step=".001"
+                  value={time}
+                  onChange={(e) => seek(+e.target.value)}
+                />
+              </div>
+            </footer>
+          )}
         </div>
         <div className="workflowBar">
           <button

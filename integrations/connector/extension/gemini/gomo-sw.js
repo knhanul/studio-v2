@@ -1,3 +1,4 @@
+import {conversationTab, referenceBuffer} from '../conversation.js';
 /**
  * NUNI Studio Connector — Gemini 부분 서비스 워커 (T-AI-12: 합친 확장의 sw.js 가 모듈로 불러옴. 예전 단독 Gemini Connector 0.2.15 의 코드 그대로)
  * 파일 이름을 background.js → gomo-sw.js로 바꾼 이유: Chrome이 0.1.0 background.js 서비스 워커를 계속 실행하는 사례가 있어,
@@ -9,7 +10,7 @@ const PROTOCOL_VERSION = 1;
 /** 자동화 프로토콜 수준 — 이 파일 자체에 박혀 있으므로 서비스 워커가 실제로 새 코드로 돌고 있는지 앱이 확인할 수 있음 */
 const AUTOMATION_PROTOCOL = 2;
 /** 이 서비스 워커 코드 자체의 빌드 표식 (manifest 버전과 별개: Chrome이 서비스 워커를 이전 코드로 돌리는지 구분) */
-const BG_BUILD = '1.0.7';
+const BG_BUILD = '1.1.0';
 const SW_FILE = 'gemini/gomo-sw.js';
 const SW_STARTED_AT = new Date().toISOString();
 function selfInfo() {
@@ -220,7 +221,9 @@ async function handleSubmit(msg) {
   if (!base.jobId || !base.requestId || !base.projectId) {
     return reply({ success: false, sendState: 'not_sent', errorCode: 'BAD_REQUEST', needsUser: true, message: '앱이 보낸 요청에 jobId/requestId/projectId가 없습니다(앱이 이전 버전일 수 있음). 전송하지 않았습니다.' });
   }
-  const tab = await pickGeminiTab();
+  let tab;
+  try {tab=await conversationTab("Gemini",base.projectId,"https://gemini.google.com/*",pickGeminiTab)}
+  catch(e){return reply({success:false,sendState:"not_sent",errorCode:"CHAT_CHANGED",needsUser:true,message:e.message})}
   if (!tab?.id) return reply({ success: false, sendState: 'not_sent', errorCode: 'NO_TAB', needsUser: true, message: 'Gemini 탭을 찾을 수 없습니다.' });
   // 사용자가 전송 내용을 바로 볼 수 있도록 Gemini 탭을 앞으로 가져옵니다(백그라운드 탭 타이머 제한도 피함).
   try { await chrome.tabs.update(tab.id, { active: true }); } catch { /* ignore */ }

@@ -25,7 +25,7 @@
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg || !msg.type) return;
     if (msg.type === 'PING_CONTENT') {
-      sendResponse({ ok: true, protocol: CONTENT_PROTOCOL, send: CONTENT_SEND, imageProbe: CONTENT_IMAGE_PROBE, image: CONTENT_IMAGE, video: CONTENT_VIDEO, textVideo: CONTENT_TEXT_VIDEO, hasInput: dom.hasInput(), loginState: dom.loginState() });
+      sendResponse({ ok: true, protocol: CONTENT_PROTOCOL, send: CONTENT_SEND, imageProbe: CONTENT_IMAGE_PROBE, image: CONTENT_IMAGE, video: CONTENT_VIDEO, textVideo: CONTENT_TEXT_VIDEO, referenceUpload:1, hasInput: dom.hasInput(), loginState: dom.loginState() });
       return true;
     }
     if (msg.type === 'SELECTOR_PROBE') {
@@ -39,7 +39,7 @@
     if (msg.type === 'SEND_PROMPT') {
       // 바로 받았다고 답하고, 진행·결과는 따로 알린다(긴 응답)
       sendResponse({ ok: true, accepted: true, send: CONTENT_SEND });
-      void dom.send({ jobId: msg.jobId, prompt: msg.prompt, timeoutMs: msg.timeoutMs, mode: msg.mode === 'image' || msg.mode === 'video' || msg.mode === 'text-video' ? msg.mode : undefined, expectImage: msg.expectImage }, (event) => {
+      void dom.send({ jobId: msg.jobId, prompt: msg.prompt, timeoutMs: msg.timeoutMs, mode: msg.mode === 'image' || msg.mode === 'video' || msg.mode === 'text-video' ? msg.mode : undefined, expectImage: msg.expectImage, reference: msg.reference }, (event) => {
         try { chrome.runtime.sendMessage({ type: 'WEB_SEND_EVENT', jobId: msg.jobId, event }); } catch { /* 확장이 다시 시작됨 */ }
       });
       return true;

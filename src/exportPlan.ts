@@ -66,7 +66,8 @@ export function plan({ project: p, options: o }: Request) {
                 (targetMs / 1000).toFixed(2) +
                 "초) · 추가 생성 또는 구간을 조정하세요.",
             );
-          const sceneRow = rows[c.sceneIndex] ?? rows[0];
+          const sceneRow =
+            rows.find((r) => r.id === c.id) ?? rows[c.sceneIndex] ?? rows[0];
           const slightlyShort = actualMs < targetMs;
           return {
             id: c.id,

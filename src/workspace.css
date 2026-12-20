@@ -1,0 +1,471 @@
+#root .desk {
+  padding-top: var(--gap);
+  --tools: clamp(288px, 25vw, 334px);
+}
+#root .grid,
+#root .tlLayout,
+#root .outColumns {
+  grid-template-columns: minmax(0, 1fr) var(--tools);
+}
+#root .grid .title {
+  font-size: 20px;
+  margin-top: 8px;
+}
+#root .grid .author {
+  font-size: 15px;
+  margin: 6px 0;
+}
+#root .grid section h2 {
+  font-size: 18px;
+}
+#root .grid .body,
+#root .grid article {
+  line-height: 1.6;
+  padding: 10px 6px;
+  overflow-wrap: anywhere;
+}
+#root .grid aside {
+  padding: 14px;
+}
+#root .guideCard {
+  padding: 0;
+  margin: 12px 0;
+  border: 0;
+}
+#root .guideCard .wide.primary {
+  background: var(--blue);
+  color: white;
+  width: 100%;
+  padding: 9px;
+}
+#root .actionGroup,
+#root .mediaActions > fieldset,
+#root .outputActions > fieldset {
+  border: 0;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  overflow: visible;
+  background: none;
+}
+#root .actionGroup {
+  margin: 8px 0;
+}
+#root .actionGroup p,
+#root .aiContext p,
+#root .desk aside > p {
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 6px 0 9px;
+  color: #485e79;
+  overflow-wrap: anywhere;
+}
+#root .actionItems,
+#root .actionItems :is(.compare, .transport, .modes),
+#root .timelineActions,
+#root .fontControls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+#root .actionItems :is(button, label, select),
+#root .timelineActions > button,
+#root .mediaActions .localActions :is(button, label) {
+  margin: 0;
+  max-width: 100%;
+  width: auto;
+  white-space: normal;
+  padding: 6px 9px;
+  word-break: keep-all;
+}
+#root .actionItems > select,
+#root .timelineActions > select {
+  flex: 1 1 100%;
+  min-width: 0;
+  margin: 0;
+}
+#root .actionItems > label {
+  cursor: pointer;
+  border: 1px solid var(--edge);
+  background: #f6f9ff;
+}
+#root .actionGroup + .actionGroup,
+#root .fontControls,
+#root .mediaActions .artDirection {
+  border-top: 1px solid var(--edge);
+  margin-top: 14px;
+  padding-top: 10px;
+}
+#root .fontControls {
+  font-size: 13px;
+  gap: 5px;
+  color: #47627e;
+}
+#root .fontControls button {
+  padding: 5px 8px;
+}
+#root .fontControls output {
+  font-weight: 600;
+  min-width: 34px;
+  text-align: center;
+}
+#root .fontControls span {
+  margin-right: auto;
+}
+#root .recordAction {
+  position: sticky;
+  top: -14px;
+  z-index: 3;
+  background: white;
+  padding: 6px 0;
+}
+#root .recordAction .record {
+  width: 100%;
+  margin: 0;
+  padding: 10px;
+  background: #c33143;
+  color: white;
+}
+#root .storyCols,
+#root .mediaGrid {
+  grid-template-columns: clamp(162px, 16vw, 225px) minmax(0, 1fr) var(--tools);
+}
+#root .storyCols .storyOptions,
+#root .mediaGrid .mediaActions {
+  grid-area: 1 / 3;
+}
+#root .storyCols .shotList {
+  grid-area: 1 / 1;
+}
+#root .storyCols .shotEdit {
+  grid-area: 1 / 2;
+}
+#root .mediaActions,
+#root .outputActions {
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: 13px;
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+#root .outputActions {
+  grid-area: 1 / 2;
+}
+#root .outStatus {
+  grid-area: 1 / 1;
+}
+#root .outputActions progress {
+  width: 100%;
+  margin-top: 12px;
+}
+#root .outputActions .actionGroup {
+  margin: 0 0 14px;
+}
+#root .outputActions .localActions {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  padding: 6px 0;
+}
+#root .photoTools {
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 5px;
+}
+#root .photoTools select {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+#root .timelineActions {
+  margin: 8px 0 14px;
+}
+#root header .aiBadge {
+  background: #ffffff13;
+  border: 1px solid #ffffff45;
+  padding: 5px 10px;
+  color: white;
+}
+.signal {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.signal:before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #94a9c4;
+}
+.signal[data-phase="ok"]:before {
+  background: #22bf88;
+}
+.signal:is(
+    [data-phase="limited"],
+    [data-phase="registered"],
+    [data-phase="unknown"]
+  ):before {
+  background: #f1ac33;
+}
+.signal[data-phase="offline"]:before {
+  background: #fc746b;
+}
+.signal[data-phase="checking"]:before {
+  background: #65bbff;
+}
+#root .aiContext {
+  padding: 11px 12px;
+  background: #f3f7fc;
+  border: 1px solid #e0e9f5;
+  border-radius: 7px;
+  margin: 12px 0;
+  color: #254972;
+  font-size: 13px;
+  white-space: normal;
+}
+#root .aiContext .actionItems {
+  margin-top: 7px;
+}
+#root .aiContext p:last-child {
+  margin-bottom: 0;
+}
+#root .connectionDialog {
+  width: min(500px, 94vw);
+  text-align: left;
+  white-space: normal;
+  letter-spacing: normal;
+  font-size: 14px;
+}
+#root .connectionDialog summary {
+  cursor: pointer;
+  padding: 6px 0;
+  font-size: 13px;
+}
+#root .connectionDialog fieldset {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+#root .connectionDialog details {
+  margin: 6px 0;
+}
+#root .connectionDialog .row button {
+  color: var(--ink);
+}
+#root .mediaActions .aiContext {
+  margin-top: 0;
+}
+@media (max-width: 1100px) {
+  #root main:not(.compact) {
+    grid-template-columns: 140px minmax(0, 1fr);
+  }
+  #root .rail nav button {
+    gap: 5px;
+    padding: 3px;
+  }
+  #root .rail nav button small {
+    display: none;
+  }
+  #root header > small {
+    display: none;
+  }
+  #root .desk {
+    --tools: 272px;
+  }
+  #root .storyCols,
+  #root .mediaGrid {
+    grid-template-columns: 142px minmax(0, 1fr) var(--tools);
+  }
+}
+@media (max-width: 760px) {
+  #root main:not(.compact) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #root .surface .grid > aside {
+    max-height: 55vh;
+  }
+  #root .mediaActions,
+  #root .outputActions {
+    margin: 8px 0;
+  }
+}
+#root .compactTitle {
+  display: none;
+}
+#root .stopQueue:not(:empty) {
+  position: sticky;
+  top: 0;
+  background: white;
+  z-index: 3;
+  padding: 5px 0;
+}
+#root .stopQueue button {
+  width: 100%;
+  color: white;
+  background: #b93440;
+}
+#root .mediaActions fieldset:disabled {
+  opacity: 0.72;
+}
+#root .timelineActions > button {
+  flex: 1 0 auto;
+}
+#root .desk aside p {
+  overflow-wrap: anywhere;
+}
+#root .rail nav button[aria-current] {
+  position: relative;
+}
+#root main.compact .compactTitle {
+  display: block;
+  color: var(--blue);
+  font-weight: 600;
+  font-size: 13px;
+}
+@media (max-width: 1100px) {
+  #root main.compact .compactTitle {
+    display: block;
+    color: var(--blue);
+    font-weight: 600;
+    font-size: 13px;
+  }
+  #root header b span,
+  #root header i {
+    display: none;
+  }
+  #root .desk .mediaActions,
+  #root .desk .outputActions {
+    padding: 9px;
+  }
+}
+
+#root .chatPin {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+#root .chatPin small {
+  font-size: 12px;
+}
+#root .chatPin button {
+  padding: 3px 7px;
+  font-size: 12px;
+  margin-left: 5px;
+}
+#root .mediaActions .musicPickerButton {
+  width: 100%;
+  margin: 10px 0;
+  background: #eff5ff;
+  color: #184c98;
+  border: 1px solid #ccddf8;
+  padding: 8px;
+}
+#root .musicPicker {
+  width: min(480px, 92vw);
+  overflow: auto;
+}
+#root .mediaActions .musicPicker fieldset {
+  border: 0;
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+#root .musicPicker audio,
+#root .musicPicker select,
+#root .musicPicker textarea {
+  width: 100%;
+  margin: 5px 0;
+}
+#root .musicPicker textarea {
+  min-height: 85px;
+}
+#root .musicPicker details {
+  margin: 9px 0;
+}
+#root .musicPicker input[type="checkbox"] {
+  width: auto;
+}
+#root .musicPicker input[type="file"] {
+  max-width: 100%;
+}
+#root .musicPicker h3 {
+  font-size: 14px;
+  margin: 12px 0 5px;
+}
+#root .musicPicker .musicModes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+#root .musicPicker .musicModes button {
+  flex: 1 1 0;
+  min-width: 115px;
+  padding: 7px 8px;
+  font-size: 13px;
+  background: #f4f7fc;
+  border: 1px solid #d2dceb;
+  color: #2f4a6b;
+}
+#root .musicPicker .musicModes button.active {
+  background: #1f5fd6;
+  border-color: #1f5fd6;
+  color: #fff;
+  font-weight: 700;
+}
+#root .jobList .bgmJob {
+  margin-top: 8px;
+  border-top: 1px dashed #c8d6e8;
+  background: #f5f9ff;
+}
+#root .jobList .bgmJob:hover {
+  background: #e9f2ff;
+}
+#root .lastFrameBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  margin: 6px 0 8px;
+  border: 1px solid #c7daf6;
+  border-radius: 8px;
+  background: #f4f8ff;
+}
+#root .lastFrameBar img {
+  width: 88px;
+  height: 50px;
+  object-fit: cover;
+  border-radius: 5px;
+  border: 1px solid #b8cde9;
+  flex: none;
+  background: #0f172a;
+}
+#root .lastFrameBar .lastFrameInfo {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+#root .lastFrameBar .lastFrameInfo b {
+  font-size: 12px;
+  color: #184c98;
+}
+#root .lastFrameBar small {
+  font-size: 11px;
+  color: #4b6584;
+  line-height: 1.4;
+}
+#root .lastFrameBar button {
+  flex: none;
+  white-space: nowrap;
+}

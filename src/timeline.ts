@@ -89,76 +89,77 @@ export function sequence(
   lib: Library = freshMedia(),
 ) {
   const jobs = tasks(b, total, lib);
-  const rows = b.scenes.map((s, i) => {
+  const rows = b.scenes.flatMap((s, i) => {
     const id = sid(i),
-      key = JSON.stringify([id, s.startMs, s.title]);
-    const cut: Cut = m.cuts[key] ?? {
+      sceneKey = JSON.stringify([id, s.startMs, s.title]);
+    const sceneCut: Cut = m.cuts[sceneKey] ?? {
       move: "still",
       mode: "auto",
       fit: "cover",
       start: s.startMs,
     };
-    const sceneClips =
-      b.mode === "full-video"
-        ? jobs.filter((j) => j.scene === id && j.kind === "video")
-        : [];
     if (b.mode === "full-video") {
+      const sceneClips = jobs.filter((j) => j.scene === id && j.kind === "video");
       if (sceneClips.length) {
-        const assets = sceneClips.map((j) => ({
-          job: j,
-          asset: selected(lib, j.key),
-          state: status(j, lib, jobs),
-        }));
-        const firstReady = assets.find((x) => x.asset)?.asset;
-        const missing = assets.filter((x) => !x.asset).length;
-        const review = assets.some((x) => x.state === "review");
-        const short = assets.some((x) => {
-          if (!x.asset) return false;
-          const targetMs = x.job.end - x.job.start;
-          const actualMs = Math.round(x.asset.seconds * 1000);
-          return actualMs < targetMs * 0.5;
+        return sceneClips.map((j) => {
+          const clipKey =
+            sceneClips.length === 1
+              ? sceneKey
+              : JSON.stringify([j.key, j.start, s.title]);
+          const cut: Cut = m.cuts[clipKey] ?? {
+            ...sceneCut,
+            start: j.start,
+          };
+          const asset = selected(lib, j.key);
+          const st = status(j, lib, jobs);
+          const targetMs = j.end - j.start;
+          const actualMs = asset ? Math.round(asset.seconds * 1000) : 0;
+          const note = !asset
+            ? "미디어 없음"
+            : actualMs < targetMs * 0.5
+              ? "클립 길이 부족 · 확인 필요"
+              : st === "review"
+                ? "재검토 필요"
+                : "";
+          return {
+            id: j.key,
+            key: clipKey,
+            cut,
+            asset,
+            note,
+            title: sceneClips.length === 1 ? s.title : `${s.title} · ${j.key}`,
+            start: j.start,
+            end: j.end,
+          };
         });
-        const note = missing
-          ? `클립 ${missing}개 없음`
-          : short
-            ? "클립 길이 부족 · 확인 필요"
-            : review
-              ? "재검토 필요"
-              : "";
-        return {
+      }
+      return [
+        {
           id,
-          key,
-          cut,
-          asset: firstReady,
-          note,
+          key: sceneKey,
+          cut: sceneCut,
+          asset: undefined,
+          note: "미디어 없음",
           title: s.title,
           start: s.startMs,
           end: total,
-        };
-      }
-      return {
-        id,
-        key,
-        cut,
-        asset: undefined,
-        note: "미디어 없음",
-        title: s.title,
-        start: s.startMs,
-        end: total,
-      };
+        },
+      ];
     }
     const job = jobs.find((j) => j.key === id + "-" + s.kind);
     if (!job) {
-      return {
-        id,
-        key,
-        cut,
-        asset: undefined,
-        note: "미디어 없음",
-        title: s.title,
-        start: s.startMs,
-        end: total,
-      };
+      return [
+        {
+          id,
+          key: sceneKey,
+          cut: sceneCut,
+          asset: undefined,
+          note: "미디어 없음",
+          title: s.title,
+          start: s.startMs,
+          end: total,
+        },
+      ];
     }
     const state = status(job, lib, jobs);
     const image = selected(lib, id + "-image");
@@ -172,16 +173,18 @@ export function sequence(
               ? "기준 이미지 사용"
               : "이미지 확인 필요"
             : "미디어 없음");
-    return {
-      id,
-      key,
-      cut,
-      asset,
-      note,
-      title: s.title,
-      start: s.startMs,
-      end: total,
-    };
+    return [
+      {
+        id,
+        key: sceneKey,
+        cut: sceneCut,
+        asset,
+        note,
+        title: s.title,
+        start: s.startMs,
+        end: total,
+      },
+    ];
   });
   // Bound each edit to half the original distance on either side so cuts stay ordered.
   return rows

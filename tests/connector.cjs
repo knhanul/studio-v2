@@ -26,6 +26,7 @@ function fakeHost(name) {
   servers.get(name)(peer);
   return host;
 }
+require.cache[require.resolve("electron")]={exports:{app:{getPath:()=>tmp}}};
 const mod = require("../dist/ai.cjs");
 async function run(id) {
   const audio = "data:audio/wav;base64," + "A".repeat(1080000);
@@ -53,10 +54,21 @@ async function run(id) {
     else if (msg.type.endsWith("_STATUS_REQUEST"))
       reply(msg.type.replace("_REQUEST", "_RESULT"), {
         tabs: [{}],
-        extension: { protocol: 2, version: audioOnce?"1.0.7":"1.0.5", send: 1 },
-        content: { state: "ok", protocol: 2, send: 1, audioOnce },
+        extension: { protocol: 2, version: audioOnce?"1.1.0":"1.0.5", send: 1, video:1, image:1 },
+        content: { state: "ok", protocol: 2, send: 1, video:1, image:1, referenceUpload:1, audioOnce },
         loginState: "ready",
       });
+    else if(msg.type==="NUNI_REFERENCE_PART"){
+      assert.ok(Buffer.byteLength(line)<1000000);
+      assert.equal(msg.payload.index,chunks.length);
+      chunks.push(msg.payload.part);
+    }
+    else if(msg.type==="SEND_PROMPT_REQUEST" && msg.payload.mode==="video"){
+      assert.equal(msg.payload.projectId,"nuni-session");
+      assert.equal(chunks.join(""),reference);
+      const file=path.join(tmp,"test.mp4");fs.writeFileSync(file,"A");
+      reply("SEND_PROMPT_EVENT",{event:{kind:"result",text:"",videos:[{downloadPath:file}]}});
+    }
     else if (msg.type === "SEND_PROMPT_REQUEST")
       reply("SEND_PROMPT_EVENT", { event: { kind: "result", text: "reply" } });
     else if (msg.type === "ATTACHMENT_CHUNK_REQUEST") {
@@ -73,6 +85,12 @@ async function run(id) {
     }
   });
   assert.equal(await task, "reply");
+  if(id==="grok"){
+    reference=audio.replace("audio/wav","image/png");
+    assert.equal(await mod.handle("video",id,"test",reference,"nuni-session"),"data:video/mp4;base64,QQ==");
+    assert.equal(chunks.length,3);
+    console.log("Grok reference image -> video mock PASS");
+  }
   if (id === "gemini") {
     assert.match(await mod.handle("check", id), /1회 첨부 지원/);
     audioOnce = false;

@@ -12,7 +12,7 @@ const html = src("index.html")
   );
 if (!js) throw Error("missing bundle");
 write(
-  "NUNI-Studio-v2-0.20.0.html",
+  "NUNI-Studio-v2-0.23.0.html",
   html.replace(
     "</body>",
     () =>

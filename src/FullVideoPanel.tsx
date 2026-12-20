@@ -1,3 +1,5 @@
+import { ChatPin, MusicJobButton, MusicPicker } from "./MusicPicker";
+import { AIContext } from "./AssistPanel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { context, ms } from "./board.ts";
 import {
@@ -12,6 +14,7 @@ import {
 } from "./media.ts";
 import {
   CLIP_SECOND_CHOICES,
+  adaptPromptForStartFrame,
   boardStampOf,
   clipsMatchBoard,
   composeClipPrompt,
@@ -24,9 +27,12 @@ import {
   type DirectorBrief,
   type FullVideoState,
 } from "./fullVideo.ts";
+import { extractLastFrame } from "./mediaFile.ts";
 import { clock, type Project } from "./model.ts";
 import { Ribbon } from "./Ribbon";
 import { savedMediaAI, saveMediaAI } from "./AssistPanel";
+import { copyText } from "./clipboard";
+import { notify } from "./notice";
 
 type Props = {
   p: Project;
@@ -120,19 +126,26 @@ export function FullVideoPanel({
     [m.fullVideo, boardChanged, b, ctx],
   );
   const clips = fv.clips;
-  const jobs = useMemo(() => tasks(b, total, { ...m, fullVideo: fv }), [b, total, m, fv]);
+  const jobs = useMemo(
+    () => tasks(b, total, { ...m, fullVideo: fv }),
+    [b, total, m, fv],
+  );
   const summary = useMemo(
     () => fullVideoSummary(fv, m, total, b.scenes.length),
     [fv, m, total, b.scenes.length],
   );
 
   const [target, pick] = useState(clips[0]?.id ?? "");
+  const openMusic = useRef<(() => void) | null>(null);
   const [msg, say] = useState("");
   const [videoAI, setVideoAI] = useState<"gemini" | "grok">(savedMediaAI);
   const aiLabel = videoAI === "grok" ? "Grok" : "Gemini";
   const [aiState, setAiState] = useState("미확인");
   useEffect(() => {
-    const sync = () => setVideoAI(savedMediaAI());
+    const sync = () => {
+      setVideoAI(savedMediaAI());
+      setAiState("미확인");
+    };
     window.addEventListener("nuni-ai-select", sync);
     return () => window.removeEventListener("nuni-ai-select", sync);
   }, []);
@@ -145,13 +158,43 @@ export function FullVideoPanel({
   const previewAudio = useRef<HTMLAudioElement>(null);
   const [previewIdx, setPreviewIdx] = useState(0);
   const [briefOpen, setBriefOpen] = useState(false);
+  const [lastFrames, setLastFrames] = useState<Record<string, string>>({});
 
+  const chainLastFrame = fv.chainLastFrame !== false;
   const activeClip = clips.find((c) => c.id === target) ?? clips[0];
+  const activeIdx = activeClip
+    ? clips.findIndex((c) => c.id === activeClip.id)
+    : -1;
+  const prevClip = activeIdx > 0 ? clips[activeIdx - 1] : undefined;
+  const prevAsset = prevClip ? selected(m, prevClip.id) : undefined;
+  const willChainFrame =
+    !!activeClip &&
+    activeClip.continuity === "continuous" &&
+    chainLastFrame &&
+    !!prevClip;
+  const activeStartFrame = prevAsset ? lastFrames[prevAsset.id] : undefined;
   const activeAsset = activeClip ? selected(m, activeClip.id) : undefined;
   const activeAttempt = activeClip ? fv.attempts[activeClip.id] : undefined;
   const activeJob = activeClip
     ? jobs.find((j) => j.key === activeClip.id)
     : undefined;
+
+  // Auto-extract the previous clip's final frame for continuous preview & chaining.
+  useEffect(() => {
+    if (!willChainFrame || !prevAsset || lastFrames[prevAsset.id]) return;
+    let alive = true;
+    extractLastFrame(prevAsset.data)
+      .then((frame) => {
+        if (alive)
+          setLastFrames((prev) =>
+            prev[prevAsset.id] ? prev : { ...prev, [prevAsset.id]: frame },
+          );
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [willChainFrame, prevAsset?.id, prevAsset?.data]);
 
   // Ensure initial fullVideo state is persisted and auto-reset clip plan when storyboard changes.
   useEffect(() => {
@@ -207,6 +250,20 @@ export function FullVideoPanel({
     updateFv({ ...fv, brief, clips: nextClips });
   }
 
+  function setAllContinuous() {
+    const nextClips = clips.map((c, i) => {
+      const continuity: "continuous" | "independent" =
+        i === 0 ? "independent" : "continuous";
+      const next = { ...c, continuity };
+      const built = composeClipPrompt(fv.brief, next, clips[i - 1], b.art);
+      return { ...next, ...built };
+    });
+    updateFv({ ...fv, chainLastFrame: true, clips: nextClips });
+    say(
+      "2번 클립부터 모두 '이전 클립과 연속'으로 설정하고 마지막 프레임 자동 이어쓰기를 켰습니다.",
+    );
+  }
+
   function replan(clipSeconds = fv.clipSeconds) {
     if (
       !confirm(
@@ -234,13 +291,17 @@ export function FullVideoPanel({
   async function checkAI() {
     if (!window.nuniAI) {
       setAiState("단독 HTML (수동 모드)");
-      say("자동 연결은 Electron 앱에서만 사용할 수 있습니다. 프롬프트를 복사해 원하는 동영상 AI에서 직접 제작 후 파일을 가져오세요.");
+      say(
+        "자동 연결은 Electron 앱에서만 사용할 수 있습니다. 프롬프트를 복사해 원하는 동영상 AI에서 직접 제작 후 파일을 가져오세요.",
+      );
       return;
     }
     working(true);
     try {
       const res = await window.nuniAI.request("check-text-video", videoAI);
-      setAiState(res.includes("완료") ? `${aiLabel} 연결됨` : "업데이트/확인 필요");
+      setAiState(
+        res.includes("완료") ? `${aiLabel} 연결됨` : "업데이트/확인 필요",
+      );
       say(res);
     } catch (e) {
       setAiState(`${aiLabel} 연결 안 됨`);
@@ -259,7 +320,12 @@ export function FullVideoPanel({
     from: string,
   ) {
     const meta = await inspectVideo(data);
-    const basis = JSON.stringify([clip.id, "video", clip.grokPrompt, clip.sceneId]);
+    const basis = JSON.stringify([
+      clip.id,
+      "video",
+      clip.grokPrompt,
+      clip.sceneId,
+    ]);
     const asset: Asset = {
       id: crypto.randomUUID(),
       kind: "video",
@@ -316,7 +382,9 @@ export function FullVideoPanel({
 
   async function runQueue(targetClips: ClipPlan[], forceRegen = false) {
     if (!window.nuniAI) {
-      say("Electron 앱에서만 자동 요청을 보낼 수 있습니다. 프롬프트 복사와 파일 가져오기를 이용해 주세요.");
+      say(
+        "Electron 앱에서만 자동 요청을 보낼 수 있습니다. 프롬프트 복사와 파일 가져오기를 이용해 주세요.",
+      );
       return;
     }
     stopping.current = false;
@@ -352,26 +420,59 @@ export function FullVideoPanel({
           },
         };
         updateFv(state, lib);
-        say(`${clip.id} · ${aiLabel}에 텍스트 전용 동영상 생성을 요청 중입니다...`);
+
+        const idxInAll = state.clips.findIndex((c) => c.id === clip.id);
+        const prevC = idxInAll > 0 ? state.clips[idxInAll - 1] : undefined;
+        const prevA = prevC ? selected(lib, prevC.id) : undefined;
+        const useChain =
+          clip.continuity === "continuous" &&
+          state.chainLastFrame !== false &&
+          !!prevC &&
+          !!prevA?.data;
 
         try {
-          const data = await window.nuniAI.request(
-            "text-video",
-            videoAI,
-            clip.grokPrompt,
-          );
+          let data: string;
+          let sourceTag = `${videoAI}-text-video`;
+          if (useChain && prevA && prevC) {
+            say(
+              `${clip.id} · ${prevC.id} 마지막 프레임을 추출해 ${aiLabel}에 연속 동영상 생성을 요청 중입니다...`,
+            );
+            const startFrame =
+              lastFrames[prevA.id] || (await extractLastFrame(prevA.data));
+            setLastFrames((prev) =>
+              prev[prevA.id] ? prev : { ...prev, [prevA.id]: startFrame },
+            );
+            const chainedPrompt = adaptPromptForStartFrame(
+              clip.grokPrompt,
+              prevC.id,
+            );
+            data = await window.nuniAI.request(
+              "video",
+              videoAI,
+              chainedPrompt,
+              startFrame,
+            );
+            sourceTag = `${videoAI}-chain-video`;
+          } else {
+            say(
+              `${clip.id} · ${aiLabel}에 텍스트 전용 동영상 생성을 요청 중입니다...`,
+            );
+            data = await window.nuniAI.request(
+              "text-video",
+              videoAI,
+              clip.grokPrompt,
+            );
+          }
           const ext =
-            data
-              .split(";")[0]
-              .split("/")[1]
-              ?.replace("quicktime", "mov") || "mp4";
+            data.split(";")[0].split("/")[1]?.replace("quicktime", "mov") ||
+            "mp4";
           const res = await recordVideo(
             lib,
             state,
             clip,
             data,
             `${clip.id}-${lib.assets.length + 1}.${ext}`,
-            `${videoAI}-text-video`,
+            sourceTag,
           );
           lib = res.lib;
           state = res.state;
@@ -394,16 +495,20 @@ export function FullVideoPanel({
             },
           };
           updateFv(state, lib);
-          say(
-            `${clip.id} 중단 (${failedStatus === "uncertain" ? "결과 확인 필요 · 재전송 금지" : "실패"}): ${errMsg}`,
-          );
+          const notice = `${clip.id} 중단 (${failedStatus === "uncertain" ? "결과 확인 필요 · 재전송 금지" : "실패"}): ${errMsg}`;
+          say(notice);
+          notify(notice);
           break;
         }
       }
       if (!stopping.current && doneCount > 0) {
-        say(`${doneCount}개 동영상 클립을 등록했습니다. 미리보기로 순서와 길이를 확인하세요.`);
+        say(
+          `${doneCount}개 동영상 클립을 등록했습니다. 미리보기로 순서와 길이를 확인하세요.`,
+        );
       } else if (stopping.current) {
-        say(`일시정지됨 · 지금까지 ${doneCount}개 등록했습니다. '이어 만들기'로 남은 항목만 계속할 수 있습니다.`);
+        say(
+          `일시정지됨 · 지금까지 ${doneCount}개 등록했습니다. '이어 만들기'로 남은 항목만 계속할 수 있습니다.`,
+        );
       }
     } finally {
       working(false);
@@ -414,7 +519,9 @@ export function FullVideoPanel({
   async function runTrial() {
     trialDialog.current?.close();
     if (!window.nuniAI) {
-      say("단독 HTML에서는 시험 프롬프트를 복사해 원하는 동영상 AI에서 직접 시험하세요.");
+      say(
+        "단독 HTML에서는 시험 프롬프트를 복사해 원하는 동영상 AI에서 직접 시험하세요.",
+      );
       return;
     }
     const tests = trialClips(fv.brief.ratio, fv.clipSeconds);
@@ -422,7 +529,9 @@ export function FullVideoPanel({
     let savedCount = 0;
     try {
       for (const tc of tests) {
-        say(`${tc.id} · ${aiLabel} 시험 동영상 생성을 요청 중입니다 (기준 이미지 없음)...`);
+        say(
+          `${tc.id} · ${aiLabel} 시험 동영상 생성을 요청 중입니다 (기준 이미지 없음)...`,
+        );
         const data = await window.nuniAI.request(
           "text-video",
           videoAI,
@@ -431,7 +540,9 @@ export function FullVideoPanel({
         download(`${tc.id}-${videoAI}-trial.mp4`, data);
         savedCount++;
       }
-      say(`시험 동영상 ${savedCount}개 생성·저장 완료. 실제 파일 길이와 A→B 경계, 화풍 일관성을 확인하세요.`);
+      say(
+        `시험 동영상 ${savedCount}개 생성·저장 완료. 실제 파일 길이와 A→B 경계, 화풍 일관성을 확인하세요.`,
+      );
     } catch (e) {
       say(`시험 제작 중단 (${savedCount}/2 완료): ${String(e)}`);
     } finally {
@@ -440,22 +551,25 @@ export function FullVideoPanel({
   }
 
   async function copy(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
+    if (await copyText(text)) {
       say("프롬프트를 복사했습니다.");
-    } catch {
+      notify("프롬프트를 클립보드에 복사했습니다.", { tone: "info" });
+    } else {
       say("복사가 차단되었습니다. 텍스트를 직접 선택해 복사하세요.");
+      notify("복사가 차단되었습니다. 텍스트를 직접 선택해 복사하세요.");
     }
   }
 
   function useAsset(clip: ClipPlan, x: Asset) {
     if (x.kind !== "video") return;
-    if (
-      x.job !== clip.id &&
-      !confirm("이 동영상을 현재 클립에도 사용할까요?")
-    )
+    if (x.job !== clip.id && !confirm("이 동영상을 현재 클립에도 사용할까요?"))
       return;
-    const basis = JSON.stringify([clip.id, "video", clip.grokPrompt, clip.sceneId]);
+    const basis = JSON.stringify([
+      clip.id,
+      "video",
+      clip.grokPrompt,
+      clip.sceneId,
+    ]);
     const job = jobs.find((j) => j.key === clip.id) ?? {
       key: clip.id,
       scene: clip.sceneId,
@@ -501,119 +615,6 @@ export function FullVideoPanel({
 
   return (
     <div className="production">
-      <Ribbon label="대상 · 진행" disabled={busy}>
-        <select
-          aria-label="제작 테이크"
-          value={p.active}
-          onChange={(e) => selectTake(+e.target.value)}
-        >
-          {p.takes.map((v, i) => (
-            <option key={i} value={i}>
-              {v.name}
-            </option>
-          ))}
-        </select>
-        <span className="ribbonStat">
-          {summary.completedCount} / {summary.plannedCount} 완료
-        </span>
-        <button onClick={board}>장면표</button>
-        <button onClick={() => archiveDialog.current?.showModal()}>
-          보관함 {m.assets.length}
-        </button>
-        <button
-          onClick={() =>
-            download(
-              (p.title || "작품") + ".fullvideo.media.json",
-              new Blob(
-                [
-                  JSON.stringify(
-                    {
-                      format: "nuni.media.v1",
-                      mode: "full-video",
-                      ratio: b.ratio,
-                      durationMs: total,
-                      clipSeconds: fv.clipSeconds,
-                      brief: fv.brief,
-                      jobs: pack(jobs, { ...m, fullVideo: fv }),
-                    },
-                    null,
-                    2,
-                  ),
-                ],
-                { type: "application/json" },
-              ),
-            )
-          }
-        >
-          작업표 저장 ↓
-        </button>
-        <button onClick={() => setBriefOpen((v) => !v)}>
-          {briefOpen ? "공통 연출 닫기" : "공통 연출 설정"}
-        </button>
-        <button onClick={resetAll}>처음부터 다시</button>
-      </Ribbon>
-      <Ribbon label="AI 일괄 제작" disabled={false}>
-        <select
-          aria-label="동영상 제작 AI"
-          disabled={busy}
-          value={videoAI}
-          onChange={(e) => {
-            const v = e.target.value as "gemini" | "grok";
-            setVideoAI(v);
-            saveMediaAI(v);
-            setAiState("미확인");
-          }}
-        >
-          <option value="gemini">Gemini</option>
-          <option value="grok">Grok</option>
-        </select>
-        <button disabled={busy} onClick={checkAI}>
-          연결 확인
-        </button>
-        <button
-          disabled={busy}
-          onClick={() => trialDialog.current?.showModal()}
-        >
-          시험 영상 (2클립)
-        </button>
-        <button
-          className="primary"
-          disabled={busy || !remainingClips.length}
-          onClick={() => runQueue(remainingClips, false)}
-        >
-          {summary.completedCount ? "이어 만들기" : "전체 영상 생성"} (
-          {remainingClips.length})
-        </button>
-        {busy && (
-          <button
-            disabled={stop}
-            onClick={() => {
-              stopping.current = true;
-              setStop(true);
-            }}
-          >
-            {stop ? "정지 예약" : "일시정지"}
-          </button>
-        )}
-        {failedClips.length > 0 && (
-          <button
-            disabled={busy}
-            onClick={() => runQueue(failedClips, true)}
-          >
-            실패 재시도 ({failedClips.length})
-          </button>
-        )}
-        <button
-          disabled={busy || !completedPairs.length}
-          onClick={() => {
-            setPreviewIdx(0);
-            previewDialog.current?.showModal();
-          }}
-        >
-          전체 미리보기
-        </button>
-      </Ribbon>
-
       {/* Top stats summary */}
       <div
         style={{
@@ -627,33 +628,49 @@ export function FullVideoPanel({
       >
         <div>
           <small style={{ opacity: 0.7 }}>전체 낭송 시간</small>
-          <div><b>{(summary.totalDurationMs / 1000).toFixed(1)}초</b></div>
+          <div>
+            <b>{(summary.totalDurationMs / 1000).toFixed(1)}초</b>
+          </div>
         </div>
         <div>
           <small style={{ opacity: 0.7 }}>스토리보드 장면</small>
-          <div><b>{summary.sceneCount}개</b></div>
+          <div>
+            <b>{summary.sceneCount}개</b>
+          </div>
         </div>
         <div>
           <small style={{ opacity: 0.7 }}>생성 예정 / 완료</small>
-          <div><b>{summary.plannedCount} / {summary.completedCount}개</b></div>
+          <div>
+            <b>
+              {summary.plannedCount} / {summary.completedCount}개
+            </b>
+          </div>
         </div>
         <div>
           <small style={{ opacity: 0.7 }}>확보 시간</small>
-          <div><b>{(summary.securedMs / 1000).toFixed(1)}초</b></div>
+          <div>
+            <b>{(summary.securedMs / 1000).toFixed(1)}초</b>
+          </div>
         </div>
         <div>
           <small style={{ opacity: 0.7 }}>부족 시간</small>
-          <div style={{ color: summary.shortfallMs > 0 ? "#c2410c" : "#15803d" }}>
+          <div
+            style={{ color: summary.shortfallMs > 0 ? "#c2410c" : "#15803d" }}
+          >
             <b>{(summary.shortfallMs / 1000).toFixed(1)}초</b>
           </div>
         </div>
         <div>
           <small style={{ opacity: 0.7 }}>전체 진행률</small>
-          <div><b>{summary.progressPct.toFixed(0)}%</b></div>
+          <div>
+            <b>{summary.progressPct.toFixed(0)}%</b>
+          </div>
         </div>
         <div>
-          <small style={{ opacity: 0.7 }}>AI 연결 상태</small>
-          <div><b>{aiState}</b></div>
+          <small style={{ opacity: 0.7 }}>영상 기능 확인</small>
+          <div>
+            <b>{aiState}</b>
+          </div>
         </div>
       </div>
 
@@ -665,71 +682,7 @@ export function FullVideoPanel({
         {msg ||
           fv.pausedReason ||
           "기준 이미지 없이 선택한 AI(Gemini · Grok) 또는 프롬프트 복사로 모든 클립을 순차 생성합니다."}
-        {busy && (
-          <button
-            disabled={stop}
-            onClick={() => {
-              stopping.current = true;
-              setStop(true);
-            }}
-          >
-            {stop ? "현재 클립 후 정지" : "일시정지"}
-          </button>
-        )}
       </div>
-
-      {briefOpen && (
-        <div
-          style={{
-            margin: "0 14px 10px",
-            padding: 12,
-            border: "1px solid var(--line, #cbd5e1)",
-            borderRadius: 8,
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
-            gap: 8,
-            fontSize: 12,
-          }}
-        >
-          {(
-            [
-              ["theme", "작품 주제·메시지"],
-              ["audience", "대상 시청자"],
-              ["style", "전체 화풍"],
-              ["era", "시대적 배경"],
-              ["setting", "공간적 배경"],
-              ["characters", "주요 등장인물 외형·복장"],
-              ["lighting", "공통 색감·조명"],
-              ["moodArc", "감정 변화·전개"],
-              ["pace", "영상 속도·분위기"],
-            ] as const
-          ).map(([k, label]) => (
-            <label key={k} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-              <span>{label}</span>
-              <input
-                value={fv.brief[k]}
-                onChange={(e) => updateBrief({ [k]: e.target.value })}
-              />
-            </label>
-          ))}
-          <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-            <span>클립 목표 길이</span>
-            <div style={{ display: "flex", gap: 6 }}>
-              <select
-                value={fv.clipSeconds}
-                onChange={(e) => replan(Number(e.target.value))}
-              >
-                {CLIP_SECOND_CHOICES.map((sec) => (
-                  <option key={sec} value={sec}>
-                    {sec}초
-                  </option>
-                ))}
-              </select>
-              <button onClick={() => replan(fv.clipSeconds)}>클립 재계산</button>
-            </div>
-          </label>
-        </div>
-      )}
 
       <div className="mediaGrid">
         {/* Left: Clip list */}
@@ -771,6 +724,11 @@ export function FullVideoPanel({
               </button>
             );
           })}
+          <MusicJobButton
+            m={m}
+            total={total}
+            onClick={() => openMusic.current?.()}
+          />
         </fieldset>
 
         {/* Center: Clip detail & preview */}
@@ -806,7 +764,8 @@ export function FullVideoPanel({
                 <div className="alert">
                   실제 길이({activeAsset.seconds.toFixed(2)}초)가 목표(
                   {activeClip.targetSeconds.toFixed(2)}초)보다 부족합니다. 정지
-                  화면으로 자동 연장하지 않으므로 재생성하거나 파일을 교체하세요.
+                  화면으로 자동 연장하지 않으므로 재생성하거나 파일을
+                  교체하세요.
                 </div>
               )}
 
@@ -816,8 +775,15 @@ export function FullVideoPanel({
               </p>
             )}
 
-            <div className="row" style={{ gap: 10 }}>
-              <label style={{ display: "flex", gap: 4, alignItems: "center", fontSize: 12 }}>
+            <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+              <label
+                style={{
+                  display: "flex",
+                  gap: 4,
+                  alignItems: "center",
+                  fontSize: 12,
+                }}
+              >
                 <input
                   type="checkbox"
                   checked={activeClip.hasCharacters}
@@ -849,32 +815,74 @@ export function FullVideoPanel({
                 <option value="independent">독립 장면</option>
                 <option value="continuous">이전 클립과 연속</option>
               </select>
+              <label
+                style={{
+                  display: "flex",
+                  gap: 4,
+                  alignItems: "center",
+                  fontSize: 12,
+                }}
+                title="연속 장면 생성 시 이전 클립의 마지막 프레임을 자동으로 추출해 시작 화면으로 첨부합니다."
+              >
+                <input
+                  type="checkbox"
+                  checked={chainLastFrame}
+                  onChange={(e) =>
+                    updateFv({ ...fv, chainLastFrame: e.target.checked })
+                  }
+                />
+                <span>마지막 프레임 자동 이어쓰기</span>
+              </label>
+              {clips.length > 1 && (
+                <button
+                  type="button"
+                  onClick={setAllContinuous}
+                  title="2번 클립부터 모두 이전 클립과 연속으로 연결합니다."
+                >
+                  전체 연속으로
+                </button>
+              )}
             </div>
 
-            <div className="localActions">
-              <button
-                className="primary"
-                onClick={() => runQueue([activeClip], !!activeAsset)}
-              >
-                {activeAsset ? "재생성 (이전 버전 보존)" : "개별 생성"}
-              </button>
-              <label className="actionBtn">
-                {activeAsset ? "파일 교체" : "파일 가져오기"}
-                <input
-                  hidden
-                  type="file"
-                  accept={accept("video")}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    e.target.value = "";
-                    if (f) addFile(activeClip, f);
-                  }}
-                />
-              </label>
-              <button onClick={() => archiveDialog.current?.showModal()}>
-                이전 결과 선택
-              </button>
-            </div>
+            {willChainFrame && prevClip && (
+              <div className="lastFrameBar">
+                {activeStartFrame ? (
+                  <>
+                    <img
+                      src={activeStartFrame}
+                      alt={`${prevClip.id} 마지막 프레임`}
+                    />
+                    <div className="lastFrameInfo">
+                      <b>
+                        연속 이어쓰기 활성 · {prevClip.id} 끝 프레임에서 이어
+                        생성
+                      </b>
+                      <small>
+                        생성 시 이 이미지가 시작 화면으로 자동 첨부되어 인물과
+                        배경이 끊김 없이 이어집니다.
+                      </small>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        download(
+                          `${prevClip.id}-last-frame.png`,
+                          activeStartFrame,
+                        )
+                      }
+                    >
+                      마지막 프레임 저장 ↓
+                    </button>
+                  </>
+                ) : (
+                  <small>
+                    {prevAsset
+                      ? `이전 클립(${prevClip.id}) 마지막 프레임을 추출하는 중입니다…`
+                      : `이전 클립(${prevClip.id})이 완성되면 마지막 프레임을 자동 추출해 시작 화면으로 이어서 생성합니다.`}
+                  </small>
+                )}
+              </div>
+            )}
 
             <div className="row">
               <b>한국어 연출 설명</b>
@@ -888,9 +896,26 @@ export function FullVideoPanel({
             />
 
             <div className="row">
-              <b>AI 전달 프롬프트 (텍스트 전용 · 대사/자막/BGM 제외)</b>
+              <b>
+                AI 전달 프롬프트 (
+                {willChainFrame && prevAsset
+                  ? "마지막 프레임 연속 이어쓰기 · 대사/자막/BGM 제외"
+                  : "텍스트 전용 · 대사/자막/BGM 제외"}
+                )
+              </b>
               <div className="inlineBtns">
-                <button onClick={() => copy(activeClip.grokPrompt)}>
+                <button
+                  onClick={() =>
+                    copy(
+                      willChainFrame && prevAsset && prevClip
+                        ? adaptPromptForStartFrame(
+                            activeClip.grokPrompt,
+                            prevClip.id,
+                          )
+                        : activeClip.grokPrompt,
+                    )
+                  }
+                >
                   프롬프트 복사
                 </button>
                 <button onClick={() => updateClip(activeClip.id, {}, true)}>
@@ -909,41 +934,251 @@ export function FullVideoPanel({
         )}
 
         {/* Right: Quick guide / fallback */}
-        <fieldset disabled={busy} className="artDirection">
-          <h2>전체 동영상 제작 안내</h2>
-          <p style={{ fontSize: 12, lineHeight: 1.5 }}>
-            • 기준 이미지 생성 단계를 생략하고 텍스트만으로 모든 장면을
-            동영상으로 제작합니다(이미지 작업 0건).
-            <br />• 상단에서 <b>Gemini</b> 또는 <b>Grok</b>을 선택해 자동
-            요청하거나, 프롬프트를 복사해 원하는 외부 동영상 AI에서 생성 후
-            <b> 파일 가져오기</b>로 등록할 수 있습니다.
-            <br />• 생성 동영상의 자체 음성은 최종 출력 시 자동 음소거됩니다.
-          </p>
-          <hr />
-          <h2>현재 상태 요약</h2>
-          <p style={{ fontSize: 12 }}>
-            미완료: {summary.missingClipIds.length}개
-            <br />
-            길이 부족: {summary.shortClipIds.length}개
-            {activeJob && (
-              <>
-                <br />
-                선택 작업: {activeJob.key}
-              </>
+        <div className="mediaActions">
+          <div className="stopQueue">
+            {" "}
+            {busy && (
+              <button
+                disabled={stop}
+                onClick={() => {
+                  stopping.current = true;
+                  setStop(true);
+                }}
+              >
+                {stop ? "정지 예약" : "일시정지"}
+              </button>
             )}
-          </p>
-          {m.includeMusic && (
-            <>
-              <hr />
-              <h2>BGM 방향</h2>
-              <textarea
-                aria-label="BGM 방향"
-                value={m.music}
-                onChange={(e) => save({ ...m, music: e.target.value })}
-              />
-            </>
+          </div>
+          <AIContext provider={videoAI} locked={busy} />
+          <ChatPin busy={busy} />
+          <MusicPicker
+            m={m}
+            b={b}
+            total={total}
+            save={save}
+            busy={busy}
+            working={working}
+            openRef={openMusic}
+          />
+          {activeClip && (
+            <fieldset disabled={busy}>
+              <h2>{activeClip.id} · 클립 제작</h2>
+              <div className="localActions">
+                {window.nuniAI && (
+                  <button
+                    className="primary"
+                    onClick={() => runQueue([activeClip], !!activeAsset)}
+                  >
+                    {activeAsset ? "재생성 (이전 버전 보존)" : "개별 생성"}
+                  </button>
+                )}
+                <label className="actionBtn">
+                  {activeAsset ? "파일 교체" : "파일 가져오기"}
+                  <input
+                    hidden
+                    type="file"
+                    accept={accept("video")}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (f) addFile(activeClip, f);
+                    }}
+                  />
+                </label>
+                <button onClick={() => archiveDialog.current?.showModal()}>
+                  이전 결과 선택
+                </button>
+              </div>
+            </fieldset>
           )}
-        </fieldset>
+          <Ribbon label="대상 · 진행" disabled={busy}>
+            <select
+              aria-label="제작 테이크"
+              value={p.active}
+              onChange={(e) => selectTake(+e.target.value)}
+            >
+              {p.takes.map((v, i) => (
+                <option key={i} value={i}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
+            <span className="ribbonStat">
+              {summary.completedCount} / {summary.plannedCount} 완료
+            </span>
+            <button onClick={board}>장면표</button>
+            <button onClick={() => archiveDialog.current?.showModal()}>
+              보관함 {m.assets.length}
+            </button>
+            <button
+              onClick={() =>
+                download(
+                  (p.title || "작품") + ".fullvideo.media.json",
+                  new Blob(
+                    [
+                      JSON.stringify(
+                        {
+                          format: "nuni.media.v1",
+                          mode: "full-video",
+                          ratio: b.ratio,
+                          durationMs: total,
+                          clipSeconds: fv.clipSeconds,
+                          brief: fv.brief,
+                          jobs: pack(jobs, { ...m, fullVideo: fv }),
+                        },
+                        null,
+                        2,
+                      ),
+                    ],
+                    { type: "application/json" },
+                  ),
+                )
+              }
+            >
+              작업표 저장 ↓
+            </button>
+            <button onClick={() => setBriefOpen((v) => !v)}>
+              {briefOpen ? "공통 연출 닫기" : "공통 연출 설정"}
+            </button>
+            <button onClick={resetAll}>처음부터 다시</button>
+          </Ribbon>
+          {window.nuniAI && (
+            <Ribbon label="AI 일괄 제작" disabled={false}>
+              <select
+                aria-label="동영상 제작 AI"
+                disabled={busy}
+                value={videoAI}
+                onChange={(e) => {
+                  const v = e.target.value as "gemini" | "grok";
+                  setVideoAI(v);
+                  saveMediaAI(v);
+                  setAiState("미확인");
+                }}
+              >
+                <option value="gemini">Gemini</option>
+                <option value="grok">Grok</option>
+              </select>
+              <button disabled={busy} onClick={checkAI}>
+                영상 기능 확인
+              </button>
+              <button
+                disabled={busy}
+                onClick={() => trialDialog.current?.showModal()}
+              >
+                시험 영상 (2클립)
+              </button>
+              <button
+                className="primary"
+                disabled={busy || !remainingClips.length}
+                onClick={() => runQueue(remainingClips, false)}
+              >
+                {summary.completedCount ? "이어 만들기" : "전체 영상 생성"} (
+                {remainingClips.length})
+              </button>
+              {failedClips.length > 0 && (
+                <button
+                  disabled={busy}
+                  onClick={() => runQueue(failedClips, true)}
+                >
+                  실패 재시도 ({failedClips.length})
+                </button>
+              )}
+              <button
+                disabled={busy || !completedPairs.length}
+                onClick={() => {
+                  setPreviewIdx(0);
+                  previewDialog.current?.showModal();
+                }}
+              >
+                전체 미리보기
+              </button>
+            </Ribbon>
+          )}
+          {briefOpen && (
+            <div
+              style={{
+                margin: "0 14px 10px",
+                padding: 12,
+                border: "1px solid var(--line, #cbd5e1)",
+                borderRadius: 8,
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+                gap: 8,
+                fontSize: 12,
+              }}
+            >
+              {(
+                [
+                  ["theme", "작품 주제·메시지"],
+                  ["audience", "대상 시청자"],
+                  ["style", "전체 화풍"],
+                  ["era", "시대적 배경"],
+                  ["setting", "공간적 배경"],
+                  ["characters", "주요 등장인물 외형·복장"],
+                  ["lighting", "공통 색감·조명"],
+                  ["moodArc", "감정 변화·전개"],
+                  ["pace", "영상 속도·분위기"],
+                ] as const
+              ).map(([k, label]) => (
+                <label
+                  key={k}
+                  style={{ display: "flex", flexDirection: "column", gap: 3 }}
+                >
+                  <span>{label}</span>
+                  <input
+                    value={fv.brief[k]}
+                    onChange={(e) => updateBrief({ [k]: e.target.value })}
+                  />
+                </label>
+              ))}
+              <label
+                style={{ display: "flex", flexDirection: "column", gap: 3 }}
+              >
+                <span>클립 목표 길이</span>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <select
+                    value={fv.clipSeconds}
+                    onChange={(e) => replan(Number(e.target.value))}
+                  >
+                    {CLIP_SECOND_CHOICES.map((sec) => (
+                      <option key={sec} value={sec}>
+                        {sec}초
+                      </option>
+                    ))}
+                  </select>
+                  <button onClick={() => replan(fv.clipSeconds)}>
+                    클립 재계산
+                  </button>
+                </div>
+              </label>
+            </div>
+          )}
+
+          <fieldset disabled={busy} className="artDirection">
+            <h2>전체 동영상 제작 안내</h2>
+            <p style={{ fontSize: 12, lineHeight: 1.5 }}>
+              • 기준 이미지 생성 단계를 생략하고 텍스트만으로 모든 장면을
+              동영상으로 제작합니다(이미지 작업 0건).
+              <br />• 오른쪽에서 <b>Gemini</b> 또는 <b>Grok</b>을 선택해 자동
+              요청하거나, 프롬프트를 복사해 원하는 외부 동영상 AI에서 생성 후
+              <b> 파일 가져오기</b>로 등록할 수 있습니다.
+              <br />• 생성 동영상의 자체 음성은 최종 출력 시 자동 음소거됩니다.
+            </p>
+            <hr />
+            <h2>현재 상태 요약</h2>
+            <p style={{ fontSize: 12 }}>
+              미완료: {summary.missingClipIds.length}개
+              <br />
+              길이 부족: {summary.shortClipIds.length}개
+              {activeJob && (
+                <>
+                  <br />
+                  선택 작업: {activeJob.key}
+                </>
+              )}
+            </p>
+          </fieldset>
+        </div>
       </div>
 
       {/* Archive dialog */}

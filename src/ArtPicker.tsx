@@ -56,7 +56,9 @@ function FallbackArt({
           <stop offset="100%" stopColor={accent} stopOpacity="0" />
         </radialGradient>
         <filter id={id + "b"}>
-          <feGaussianBlur stdDeviation={k === "dream" || k === "ink" ? 2.2 : 1.1} />
+          <feGaussianBlur
+            stdDeviation={k === "dream" || k === "ink" ? 2.2 : 1.1}
+          />
         </filter>
       </defs>
 
@@ -65,13 +67,22 @@ function FallbackArt({
       {/* Category-specific distinct composition (not a single shared mountain) */}
       {isLive && (
         <>
-          <rect width="240" height="135" fill={`url(#${id}r)`} opacity={k === "dream" ? 0.75 : 0.45} />
+          <rect
+            width="240"
+            height="135"
+            fill={`url(#${id}r)`}
+            opacity={k === "dream" ? 0.75 : 0.45}
+          />
           {k === "cinema" || k === "period" ? (
             <>
               <path d="M0 92 Q70 78 145 86 T240 82 V135 H0 Z" fill={mid} />
               <path d="M0 105 Q95 94 240 108 V135 H0 Z" fill={near} />
               {k === "period" && (
-                <path d="M18 106 V68 L56 54 L96 68 V106 Z M26 74 H48 V98 H26 Z" fill={near} opacity="0.85" />
+                <path
+                  d="M18 106 V68 L56 54 L96 68 V106 Z M26 74 H48 V98 H26 Z"
+                  fill={near}
+                  opacity="0.85"
+                />
               )}
               {k === "cinema" && (
                 <>
@@ -82,19 +93,42 @@ function FallbackArt({
             </>
           ) : k === "nature" ? (
             <>
-              <path d="M-4 82 L48 44 L95 66 L154 28 L210 58 L244 48 V135 H-4 Z" fill={far} />
+              <path
+                d="M-4 82 L48 44 L95 66 L154 28 L210 58 L244 48 V135 H-4 Z"
+                fill={far}
+              />
               <path d="M0 95 Q110 86 240 96 V135 H0 Z" fill={mid} />
-              <path d="M72 135 Q122 108 156 95 Q138 112 114 135 Z" fill={sky} opacity="0.7" />
+              <path
+                d="M72 135 Q122 108 156 95 Q138 112 114 135 Z"
+                fill={sky}
+                opacity="0.7"
+              />
             </>
           ) : (
             <>
               <path d="M0 88 Q80 76 165 86 T240 80 V135 H0 Z" fill={far} />
               <path d="M0 102 Q120 96 240 104 V135 H0 Z" fill={mid} />
-              <circle cx="176" cy="38" r={k === "dream" ? 26 : 14} fill={accent} opacity={k === "dream" ? 0.55 : 0.8} filter={k === "dream" ? `url(#${id}b)` : undefined} />
+              <circle
+                cx="176"
+                cy="38"
+                r={k === "dream" ? 26 : 14}
+                fill={accent}
+                opacity={k === "dream" ? 0.55 : 0.8}
+                filter={k === "dream" ? `url(#${id}b)` : undefined}
+              />
             </>
           )}
           {k === "film" && (
-            <rect x="6" y="6" width="228" height="123" fill="none" stroke={accent} strokeOpacity="0.4" strokeDasharray="3 3" />
+            <rect
+              x="6"
+              y="6"
+              width="228"
+              height="123"
+              fill="none"
+              stroke={accent}
+              strokeOpacity="0.4"
+              strokeDasharray="3 3"
+            />
           )}
         </>
       )}
@@ -107,17 +141,49 @@ function FallbackArt({
             <circle cx="104" cy="42" r="16" />
             <circle cx="182" cy="32" r="15" />
           </g>
-          <path d="M0 90 Q60 76 132 88 T240 82 V135 H0 Z" fill={far} stroke={k === "cel" ? near : "none"} strokeWidth="1" />
-          <path d="M0 104 Q90 92 185 106 T240 102 V135 H0 Z" fill={mid} stroke={k === "cel" ? near : "none"} strokeWidth="1" />
+          <path
+            d="M0 90 Q60 76 132 88 T240 82 V135 H0 Z"
+            fill={far}
+            stroke={k === "cel" ? near : "none"}
+            strokeWidth="1"
+          />
+          <path
+            d="M0 104 Q90 92 185 106 T240 102 V135 H0 Z"
+            fill={mid}
+            stroke={k === "cel" ? near : "none"}
+            strokeWidth="1"
+          />
           {k === "book" && (
             <g transform="translate(152 72)">
-              <rect x="0" y="12" width="32" height="22" rx="3" fill={low} stroke={near} strokeWidth="1.2" />
-              <path d="M-4 14 L16 -2 L36 14 Z" fill={accent} stroke={near} strokeWidth="1.2" />
+              <rect
+                x="0"
+                y="12"
+                width="32"
+                height="22"
+                rx="3"
+                fill={low}
+                stroke={near}
+                strokeWidth="1.2"
+              />
+              <path
+                d="M-4 14 L16 -2 L36 14 Z"
+                fill={accent}
+                stroke={near}
+                strokeWidth="1.2"
+              />
               <rect x="11" y="21" width="9" height="13" rx="2" fill={near} />
             </g>
           )}
           {k === "anim3d" && (
-            <ellipse cx="165" cy="96" rx="34" ry="12" fill={accent} opacity="0.45" filter={`url(#${id}b)`} />
+            <ellipse
+              cx="165"
+              cy="96"
+              rx="34"
+              ry="12"
+              fill={accent}
+              opacity="0.45"
+              filter={`url(#${id}b)`}
+            />
           )}
         </>
       )}
@@ -131,14 +197,22 @@ function FallbackArt({
             fill={isMono ? "#888" : accent}
             opacity={k === "water" ? 0.75 : 0.92}
           />
-          <g filter={k === "water" || k === "ink" || k === "pastel" ? `url(#${id}b)` : undefined}>
+          <g
+            filter={
+              k === "water" || k === "ink" || k === "pastel"
+                ? `url(#${id}b)`
+                : undefined
+            }
+          >
             <path d="M-5 86 Q55 46 118 72 T245 62 V135 H-5 Z" fill={far} />
             <path d="M-5 102 Q75 82 156 96 T245 88 V135 H-5 Z" fill={mid} />
           </g>
           <path
             d={`M-5 ${96 - energy * 5} Q85 112 245 104 V135 H-5 Z`}
             fill={near}
-            stroke={k === "wood" || k === "mono" || k === "folk" ? near : "none"}
+            stroke={
+              k === "wood" || k === "mono" || k === "folk" ? near : "none"
+            }
           />
           {(k === "oil" || k === "mono" || k === "wood" || k === "pastel") &&
             Array.from({ length: 48 }, (_, i) => (
@@ -197,7 +271,10 @@ function StylePreview({
   const stage = stageById[style.id] ?? 0;
   const src =
     stage === 0
-      ? style.previewAsset
+      ? location.protocol === "file:" &&
+        /NUNI-Studio-v2-.*\.html$/i.test(location.pathname)
+        ? "./public/style-previews/" + style.id + ".webp"
+        : style.previewAsset
       : `./dist/style-previews/${style.id}.webp`;
   return (
     <div className={"stylePreviewBox" + (large ? " large" : "")}>
@@ -233,20 +310,30 @@ export function ArtPicker({
 }) {
   const box = useRef<HTMLDialogElement>(null);
   const initialDraft = (): Art =>
-    value ?? { id: "cinema", subject: 0, energy: 1, tone: "auto", light: "auto", camera: "auto" };
+    value ?? {
+      id: "cinema",
+      subject: 0,
+      energy: 1,
+      tone: "auto",
+      light: "auto",
+      camera: "auto",
+    };
   const [draft, set] = useState<Art>(initialDraft);
   const [showDetail, setShowDetail] = useState(false);
   const [showPrompt, setShowPrompt] = useState(false);
   const [showAssets, setShowAssets] = useState(false);
-  const [previewTarget, setPreviewTarget] = useState<PromptTarget>("text-to-video");
+  const [previewTarget, setPreviewTarget] =
+    useState<PromptTarget>("text-to-video");
   const [copied, setCopied] = useState("");
 
   const selected = styleById(draft.id) ?? STYLES[1];
   const recs = useMemo(() => recommendStyles(contextText), [contextText]);
 
-  function open() {
+  function open(id?: string) {
     const start = initialDraft();
     set(start);
+    if (id) pickStyle(id);
+    setShowAssets(false);
     setCopied("");
     box.current?.showModal();
   }
@@ -258,7 +345,10 @@ export function ArtPicker({
 
   function finish(a?: Art) {
     const next = a ? { ...a, v: 2 as const } : undefined;
-    if ((next && artKey(next)) !== (value && artKey(value)) || next?.v !== value?.v)
+    if (
+      (next && artKey(next)) !== (value && artKey(value)) ||
+      next?.v !== value?.v
+    )
       apply(next);
     box.current?.close();
   }
@@ -268,13 +358,19 @@ export function ArtPicker({
     set((prev) => ({
       ...prev,
       id,
-      tone: st?.monochrome ? "bw" : prev.tone === "bw" && !st?.monochrome ? "auto" : prev.tone,
+      tone: st?.monochrome
+        ? "bw"
+        : prev.tone === "bw" && !st?.monochrome
+          ? "auto"
+          : prev.tone,
     }));
   }
 
   async function copyPreviewPrompts() {
     const text = previewPromptsList()
-      .map((x, i) => `${i + 1}. [${x.id}] ${x.name} (${x.assetPath})\n${x.prompt}`)
+      .map(
+        (x, i) => `${i + 1}. [${x.id}] ${x.name} (${x.assetPath})\n${x.prompt}`,
+      )
       .join("\n\n");
     try {
       await navigator.clipboard.writeText(text);
@@ -286,7 +382,51 @@ export function ArtPicker({
 
   return (
     <>
-      <button onClick={open}>영상 스타일 갤러리</button>
+      <div className="visualChoice">
+        <div className="visualHeading">
+          <h2>
+            전체 장면의 화풍 <small>비교 예시</small>
+          </h2>
+          <button className="galleryLink" onClick={() => open()}>
+            영상 스타일 갤러리 <span>18종 ›</span>
+          </button>
+        </div>
+        <p>
+          {value
+            ? "적용 중 · " +
+              (styleById(value.id)?.name ?? value.id) +
+              " · " +
+              subjects[value.subject][0] +
+              " · " +
+              energies[value.energy][0]
+            : "추천 예시를 누른 뒤 갤러리에서 ‘스타일 적용’을 선택하세요."}
+        </p>
+        <div className="visualSamples" aria-label="화풍 비교용 예시 이미지">
+          {Array.from(
+            new Set([...(value ? [value.id] : []), ...recs.map((r) => r.id)]),
+          )
+            .slice(0, 3)
+            .map((id) => {
+              const st = styleById(id);
+              if (!st) return null;
+              return (
+                <button
+                  key={id}
+                  title={st.summary}
+                  aria-label={st.name + " 스타일 살펴보기"}
+                  className={id === value?.id ? "appliedLook" : ""}
+                  onClick={() => open(id)}
+                >
+                  <StylePreview style={st} />
+                  <span>
+                    {id === value?.id ? "✓ " : ""}
+                    {st.name}
+                  </span>
+                </button>
+              );
+            })}
+        </div>
+      </div>
       <dialog
         ref={box}
         className="artWindow"
@@ -314,7 +454,9 @@ export function ArtPicker({
               <div className="assetPromptPane">
                 <div className="row">
                   <strong>18종 대표 이미지 교체 경로 및 생성 프롬프트</strong>
-                  <button onClick={copyPreviewPrompts}>전체 프롬프트 복사</button>
+                  <button onClick={copyPreviewPrompts}>
+                    전체 프롬프트 복사
+                  </button>
                 </div>
                 <small>
                   <code>public/style-previews/&lt;id&gt;.webp</code> 경로에
@@ -351,7 +493,9 @@ export function ArtPicker({
                     ))}
                   </div>
                 </div>
-                <div className="artSectionLabel">기본 스타일 · 실사 / 회화 / 애니메이션 (12)</div>
+                <div className="artSectionLabel">
+                  기본 스타일 · 실사 / 회화 / 애니메이션 (12)
+                </div>
                 <div className="artGrid">
                   {MAIN_STYLES.map((st) => (
                     <button

@@ -80,7 +80,7 @@ export function ExportPanel({
         new Blob([JSON.stringify(request)], { type: "application/json" }),
       );
       say(
-        "출력 설정 파일 저장 · MP4는 리본의 MP4 저장 또는 Export-MP4.cmd로 만드세요.",
+        "출력 설정 파일 저장 · MP4는 오른쪽의 MP4 저장 또는 Export-MP4.cmd로 만드세요.",
       );
     } catch {
       say("출력용 파일을 저장할 공간을 확인하세요.");
@@ -129,60 +129,109 @@ export function ExportPanel({
   }
   return (
     <div className="exportView">
-      <Ribbon label="대상 · 확인" disabled={busy}>
-        <select
-          aria-label="출력 테이크"
-          value={p.active}
-          onChange={(e) => selectTake(+e.target.value)}
-        >
-          {p.takes.map((x, i) => (
-            <option key={i} value={i}>
-              {x.name}
-            </option>
-          ))}
-        </select>
-        <span className="ribbonStat">{clock(t.seconds)}</span>
-        <button onClick={() => go(6)}>타임라인 확인</button>
-      </Ribbon>
       <div className="outColumns">
-        <fieldset disabled={busy}>
-          <h2>MP4 설정</h2>
-          <p>낭송 원본 · {t.board?.ratio} · 30 fps</p>
-          <div className="outSizes">
-            {([1080, 2160] as const).map((n) => (
-              <button
-                key={n}
-                className={options.size === n ? "active" : ""}
-                aria-pressed={options.size === n}
-                onClick={() => update({ size: n })}
-              >
-                {n === 1080 ? "FHD" : "4K"}
-                <small>{n}p</small>
-              </button>
-            ))}
-          </div>
-          <label>
-            <input
-              type="checkbox"
-              checked={options.captions}
-              onChange={(e) => update({ captions: e.target.checked })}
-            />
-            자막을 화면에 삽입
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={options.music}
-              onChange={(e) => update({ music: e.target.checked })}
-            />
-            {t.mix?.sound ? "배경음악 및 환경음 포함" : "배경음악 포함"}
-          </label>
-          <p>
-            동영상 원음은 제외합니다. 배경음악의 음량과 페이드는 타임라인 설정을
-            따릅니다.
-          </p>
-          <small>H.264 · AAC 스테레오 · 48 kHz</small>
-        </fieldset>
+        <div className="outputActions">
+          <Ribbon label="대상 · 확인" disabled={busy}>
+            <select
+              aria-label="출력 테이크"
+              value={p.active}
+              onChange={(e) => selectTake(+e.target.value)}
+            >
+              {p.takes.map((x, i) => (
+                <option key={i} value={i}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+            <span className="ribbonStat">{clock(t.seconds)}</span>
+            <button onClick={() => go(6)}>타임라인 확인</button>
+          </Ribbon>
+          <fieldset disabled={busy}>
+            <h2>MP4 설정</h2>
+            <p>낭송 원본 · {t.board?.ratio} · 30 fps</p>
+            <div className="outSizes">
+              {([1080, 2160] as const).map((n) => (
+                <button
+                  key={n}
+                  className={options.size === n ? "active" : ""}
+                  aria-pressed={options.size === n}
+                  onClick={() => update({ size: n })}
+                >
+                  {n === 1080 ? "FHD" : "4K"}
+                  <small>{n}p</small>
+                </button>
+              ))}
+            </div>
+            <label>
+              <input
+                type="checkbox"
+                checked={options.captions}
+                onChange={(e) => update({ captions: e.target.checked })}
+              />
+              자막을 화면에 삽입
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={options.music}
+                onChange={(e) => update({ music: e.target.checked })}
+              />
+              {t.mix?.sound ? "배경음악 및 환경음 포함" : "배경음악 포함"}
+            </label>
+            <p>
+              동영상 원음은 제외합니다. 배경음악의 음량과 페이드는 타임라인
+              설정을 따릅니다.
+            </p>
+            <small>H.264 · AAC 스테레오 · 48 kHz</small>
+          </fieldset>
+          {info && (
+            <>
+              <progress max="100" value={percent} />
+              <div role="status">
+                {percent}%　{message || "출력 준비 완료"}
+              </div>
+              <div className="localActions">
+                {busy ? (
+                  <button
+                    onClick={() => {
+                      bridge?.cancel();
+                      say("취소 중입니다.");
+                    }}
+                  >
+                    출력 취소
+                  </button>
+                ) : (
+                  <>
+                    {bridge && (
+                      <button
+                        className="primary"
+                        disabled={
+                          blocked || readiness.state.kind === "checking"
+                        }
+                        onClick={run}
+                      >
+                        MP4 저장
+                      </button>
+                    )}
+                    <button className={bridge ? "" : "primary"} onClick={save}>
+                      출력용 파일 저장 ↓
+                    </button>
+                  </>
+                )}
+              </div>
+              <p>
+                {bridge
+                  ? "새 파일명을 선택하세요. 기존 파일은 덮어쓰지 않습니다."
+                  : "HTML에서는 출력용 파일을 저장한 뒤 전체 소스의 Export-MP4.cmd로 변환하세요."}{" "}
+                Node.js 24와 FFmpeg가 필요합니다.
+              </p>
+              <small>
+                출력용 파일에는 선택한 테이크의 음성과 미디어가 포함됩니다. 이전
+                버전까지 보관하려면 작품 백업을 사용하세요.
+              </small>
+            </>
+          )}
+        </div>
         <div className="outStatus">
           {info ? (
             <>
@@ -242,49 +291,6 @@ export function ExportPanel({
                 </p>
               )}
               <ReadinessBadge readiness={readiness} />
-              <progress max="100" value={percent} />
-              <div role="status">
-                {percent}%　{message || "출력 준비 완료"}
-              </div>
-              <div className="localActions">
-                {busy ? (
-                  <button
-                    onClick={() => {
-                      bridge?.cancel();
-                      say("취소 중입니다.");
-                    }}
-                  >
-                    출력 취소
-                  </button>
-                ) : (
-                  <>
-                    {bridge && (
-                      <button
-                        className="primary"
-                        disabled={
-                          blocked || readiness.state.kind === "checking"
-                        }
-                        onClick={run}
-                      >
-                        MP4 저장
-                      </button>
-                    )}
-                    <button className={bridge ? "" : "primary"} onClick={save}>
-                      출력용 파일 저장 ↓
-                    </button>
-                  </>
-                )}
-              </div>
-              <p>
-                {bridge
-                  ? "새 파일명을 선택하세요. 기존 파일은 덮어쓰지 않습니다."
-                  : "HTML에서는 출력용 파일을 저장한 뒤 전체 소스의 Export-MP4.cmd로 변환하세요."}{" "}
-                Node.js 24와 FFmpeg가 필요합니다.
-              </p>
-              <small>
-                출력용 파일에는 선택한 테이크의 음성과 미디어가 포함됩니다. 이전
-                버전까지 보관하려면 작품 백업을 사용하세요.
-              </small>
             </>
           ) : (
             <>

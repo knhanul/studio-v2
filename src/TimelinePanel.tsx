@@ -48,6 +48,16 @@ export function Timeline(props: Props) {
     );
   return <Player {...props} t={t} />;
 }
+function toBlobUrl(dataUrl: string) {
+  if (!dataUrl.startsWith("data:")) return dataUrl;
+  const comma = dataUrl.indexOf(",");
+  if (comma < 0) return dataUrl;
+  const mime = dataUrl.slice(5, comma).split(";")[0] || "video/mp4";
+  const bin = atob(dataUrl.slice(comma + 1));
+  const bytes = new Uint8Array(bin.length);
+  for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+  return URL.createObjectURL(new Blob([bytes], { type: mime }));
+}
 function Player({
   p,
   t,
@@ -63,6 +73,62 @@ function Player({
     () => sequence(b, total, mix, t.media),
     [b, total, mix, t.media],
   );
+  // Cache Blob URLs for video clips so switching/preloading never re-decodes base64.
+  const blobCache = useRef(new Map<string, { data: string; url: string }>());
+  const videoUrls = useMemo(() => {
+    const map = new Map<string, string>();
+    const live = new Set<string>();
+    for (const r of rows) {
+      if (r.asset?.kind !== "video") continue;
+      live.add(r.asset.id);
+      const cached = blobCache.current.get(r.asset.id);
+      if (cached && cached.data === r.asset.data) {
+        map.set(r.asset.id, cached.url);
+      } else {
+        if (cached?.url.startsWith("blob:")) URL.revokeObjectURL(cached.url);
+        const url = toBlobUrl(r.asset.data);
+        blobCache.current.set(r.asset.id, { data: r.asset.data, url });
+        map.set(r.asset.id, url);
+      }
+    }
+    for (const [id, entry] of blobCache.current.entries()) {
+      if (!live.has(id)) {
+        if (entry.url.startsWith("blob:")) URL.revokeObjectURL(entry.url);
+        blobCache.current.delete(id);
+      }
+    }
+    return map;
+  }, [rows]);
+  useEffect(() => {
+    return () => {
+      for (const entry of blobCache.current.values()) {
+        if (entry.url.startsWith("blob:")) URL.revokeObjectURL(entry.url);
+      }
+      blobCache.current.clear();
+    };
+  }, []);
+  // Auto-enable gentle crossfade (0.5s) once for full-video projects without transitions.
+  const autoJoined = useRef(false);
+  useEffect(() => {
+    if (
+      autoJoined.current ||
+      b.mode !== "full-video" ||
+      t.mix?.transitions ||
+      rows.length < 2
+    )
+      return;
+    autoJoined.current = true;
+    commit({
+      ...mix,
+      transitions: {
+        intro: 300,
+        outro: 600,
+        entries: Object.fromEntries(
+          rows.slice(1).map((r) => [r.key, { kind: "fade" as const, ms: 500 }]),
+        ),
+      },
+    });
+  }, [b.mode, t.mix?.transitions, rows.length]);
   const bg = t.media?.includeMusic ? selected(t.media, "BGM") : undefined;
   const [mute, silence] = useState(0),
     [zoom, scale] = useState(1),
@@ -300,6 +366,20 @@ function Player({
   useLayoutEffect(align);
   const [w, h] = b.ratio.split(":").map(Number);
   const missing = rows.filter((r) => r.note);
+  // Keep previous, current, and next video clips mounted & preloaded so clip boundaries never flash black.
+  const stageVideos = useMemo(() => {
+    const out: { row: (typeof rows)[number]; active: boolean; next: boolean }[] =
+      [];
+    const seen = new Set<string>();
+    for (const idx of [i, i + 1, i - 1]) {
+      const r = rows[idx];
+      if (!r?.asset || r.asset.kind !== "video" || seen.has(r.asset.id))
+        continue;
+      seen.add(r.asset.id);
+      out.push({ row: r, active: idx === i, next: idx === i + 1 });
+    }
+    return out;
+  }, [rows, i]);
   return (
     <div className="timeline">
       <audio
@@ -324,77 +404,6 @@ function Player({
           onError={() => warn("BGM 재생 불가")}
         />
       )}
-      <div className="storyBar">
-        <div>
-          <strong>TIMELINE</strong>
-          <h2>
-            {p.title || "제목 없는 작품"} · {b.ratio}
-          </h2>
-        </div>
-        <select
-          aria-label="편집 테이크"
-          value={p.active}
-          onChange={(e) => selectTake(+e.target.value)}
-        >
-          {p.takes.map((x, j) => (
-            <option key={j} value={j}>
-              {x.name}
-            </option>
-          ))}
-        </select>
-        <SoundPanel
-          rows={rows}
-          t={t}
-          title={p.title}
-          mix={mix}
-          bg={bg?.data}
-          index={i}
-          pause={() => voice.current?.pause()}
-          save={save}
-        />
-        <CaptionDesign
-          rows={rows}
-          index={i}
-          mix={mix}
-          t={t}
-          pause={() => voice.current?.pause()}
-          apply={save}
-        />
-        <WeatherPanel
-          rows={rows}
-          index={i}
-          ratio={b.ratio}
-          layers={mix.weather}
-          pause={() => voice.current?.pause()}
-          apply={(weather) => change({ weather })}
-        />
-        <SceneTransitions
-          rows={rows}
-          settings={mix.transitions}
-          index={i}
-          pause={() => voice.current?.pause()}
-          apply={(transitions, preview) => {
-            change({ transitions });
-            if (preview !== undefined) {
-              seek(preview);
-              voice.current
-                ?.play()
-                .catch(() => warn("재생 버튼을 눌러 주세요."));
-            }
-          }}
-        />
-        <EffectDirector
-          p={p}
-          rows={rows}
-          mix={mix}
-          save={save}
-          lock={lock}
-          pause={() => voice.current?.pause()}
-        />
-        <button onClick={() => go(5)}>
-          미디어 제작{missing.length ? " · 확인 " + missing.length : ""}
-        </button>
-      </div>
       {error && (
         <div role="alert" className="alert">
           {error}
@@ -417,21 +426,52 @@ function Player({
               }}
             >
               {a?.kind === "video" ? (
-                <video
-                  muted
-                  playsInline
-                  key={a.id}
-                  ref={video}
-                  preload="auto"
-                  loop={row.cut.mode === "loop"}
-                  onSeeked={align}
-                  onLoadedMetadata={align}
-                  onError={() =>
-                    warn("영상 재생 불가 · 미디어 제작에서 파일을 확인하세요.")
-                  }
-                  src={a.data}
-                  style={{ objectFit: row.cut.fit }}
-                />
+                stageVideos.map(({ row: vr, active, next }) => {
+                  const va = vr.asset!;
+                  const src = videoUrls.get(va.id) ?? va.data;
+                  return (
+                    <video
+                      muted
+                      playsInline
+                      key={va.id}
+                      ref={
+                        active
+                          ? video
+                          : (el) => {
+                              if (el) {
+                                if (!el.paused) el.pause();
+                                if (next && el.readyState >= 1 && el.currentTime > 0.05) {
+                                  try {
+                                    el.currentTime = 0;
+                                  } catch {}
+                                }
+                              }
+                            }
+                      }
+                      preload="auto"
+                      loop={active && row.cut.mode === "loop"}
+                      onSeeked={active ? align : undefined}
+                      onLoadedMetadata={active ? align : undefined}
+                      onError={
+                        active
+                          ? () =>
+                              warn(
+                                "영상 재생 불가 · 미디어 제작에서 파일을 확인하세요.",
+                              )
+                          : undefined
+                      }
+                      src={src}
+                      style={{
+                        objectFit: vr.cut.fit,
+                        position: active ? undefined : "absolute",
+                        inset: active ? undefined : 0,
+                        opacity: active ? 1 : 0,
+                        pointerEvents: active ? undefined : "none",
+                        zIndex: active ? 1 : 0,
+                      }}
+                    />
+                  );
+                })
               ) : a ? (
                 <img
                   src={a.data}
@@ -463,6 +503,7 @@ function Player({
                 index={i}
                 time={time}
                 settings={mix.transitions}
+                videoUrls={videoUrls}
               />
               {cue && <Caption cue={cue} mix={mix} time={time} />}
             </div>
@@ -516,6 +557,158 @@ function Player({
             </output>
             <button onClick={() => seek(0)}>처음으로</button>
           </div>
+          <input
+            aria-label="낭송 재생 위치"
+            type="range"
+            min={0}
+            max={total}
+            value={time}
+            onChange={(e) => seek(+e.target.value)}
+          />
+          <div className="trackBar">
+            <button
+              title="Ctrl+Z"
+              disabled={!past.current.length}
+              onClick={() => history(false)}
+            >
+              ↶ 실행 취소
+            </button>
+            <button
+              title="Ctrl+Y"
+              disabled={!future.current.length}
+              onClick={() => history(true)}
+            >
+              ↷ 다시 실행
+            </button>
+            <button aria-pressed={loop} onClick={repeatScene}>
+              {loop ? row.id + " 반복 중" : "장면 반복"}
+            </button>
+            <button onClick={fullscreen}>전체 화면</button>
+            <div className="grow" />
+            <small>
+              {mix.sound && !sound.url
+                ? "음향 준비 중"
+                : "경계 드래그 · ♪ 미리듣기"}
+            </small>
+            <button
+              aria-label="시간축 축소"
+              disabled={zoom <= 1}
+              onClick={() => scale(zoom / 2)}
+            >
+              −
+            </button>
+            <output>{zoom * 100}%</output>
+            <button
+              aria-label="시간축 확대"
+              disabled={zoom >= 16}
+              onClick={() => scale(zoom * 2)}
+            >
+              ＋
+            </button>
+            <button onClick={() => scale(1)}>맞춤</button>
+          </div>
+          <TrackEditor
+            rows={rows}
+            mix={mix}
+            t={t}
+            time={time}
+            total={total}
+            active={i}
+            seek={seek}
+            pause={() => voice.current?.pause()}
+            move={(r, start) => {
+              voice.current?.pause();
+              save({
+                ...mix,
+                cuts: { ...mix.cuts, [r.key]: { ...r.cut, start } },
+              });
+              seek(start);
+            }}
+            zoom={zoom}
+            mute={mute}
+            silence={(n) => {
+              voice.current?.pause();
+              silence(n);
+            }}
+            bg={bg?.name}
+            length={length}
+          />
+        </div>
+        <div className="tlPanel tlTools">
+          <h2>영상 연출 · {b.ratio}</h2>
+          <p>테이크를 선택하고 음향, 자막, 장면 효과를 조정하세요.</p>
+          <div className="timelineActions">
+            <select
+              aria-label="편집 테이크"
+              value={p.active}
+              onChange={(e) => selectTake(+e.target.value)}
+            >
+              {p.takes.map((x, j) => (
+                <option key={j} value={j}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+            <SoundPanel
+              rows={rows}
+              t={t}
+              title={p.title}
+              mix={mix}
+              bg={bg?.data}
+              index={i}
+              pause={() => voice.current?.pause()}
+              save={save}
+            />
+            <CaptionDesign
+              rows={rows}
+              index={i}
+              mix={mix}
+              t={t}
+              pause={() => voice.current?.pause()}
+              apply={save}
+            />
+            <WeatherPanel
+              rows={rows}
+              index={i}
+              ratio={b.ratio}
+              layers={mix.weather}
+              pause={() => voice.current?.pause()}
+              apply={(weather) => change({ weather })}
+            />
+            <SceneTransitions
+              rows={rows}
+              settings={mix.transitions}
+              index={i}
+              pause={() => voice.current?.pause()}
+              apply={(transitions, preview) => {
+                change({ transitions });
+                if (preview !== undefined) {
+                  seek(preview);
+                  voice.current
+                    ?.play()
+                    .catch(() => warn("재생 버튼을 눌러 주세요."));
+                }
+              }}
+            />
+            <EffectDirector
+              p={p}
+              rows={rows}
+              mix={mix}
+              save={save}
+              lock={lock}
+              pause={() => voice.current?.pause()}
+            />
+            <button onClick={() => go(5)}>
+              미디어 제작{missing.length ? " · 확인 " + missing.length : ""}
+            </button>
+          </div>
+          <h2>
+            {row.id}　{row.title}
+          </h2>
+          <small>
+            {clock(row.start / 1000)} – {clock(row.end / 1000)} ·{" "}
+            {duration.toFixed(2)}초
+          </small>
           <Ribbon
             disabled={a?.kind !== "image"}
             label={
@@ -597,91 +790,7 @@ function Player({
               </button>
             </div>
           </Ribbon>
-          <input
-            aria-label="낭송 재생 위치"
-            type="range"
-            min={0}
-            max={total}
-            value={time}
-            onChange={(e) => seek(+e.target.value)}
-          />
-          <div className="trackBar">
-            <button
-              title="Ctrl+Z"
-              disabled={!past.current.length}
-              onClick={() => history(false)}
-            >
-              ↶ 실행 취소
-            </button>
-            <button
-              title="Ctrl+Y"
-              disabled={!future.current.length}
-              onClick={() => history(true)}
-            >
-              ↷ 다시 실행
-            </button>
-            <button aria-pressed={loop} onClick={repeatScene}>
-              {loop ? row.id + " 반복 중" : "장면 반복"}
-            </button>
-            <button onClick={fullscreen}>전체 화면</button>
-            <div className="grow" />
-            <small>
-              {mix.sound && !sound.url
-                ? "음향 준비 중"
-                : "경계 드래그 · ♪ 미리듣기"}
-            </small>
-            <button
-              aria-label="시간축 축소"
-              disabled={zoom <= 1}
-              onClick={() => scale(zoom / 2)}
-            >
-              −
-            </button>
-            <output>{zoom * 100}%</output>
-            <button
-              aria-label="시간축 확대"
-              disabled={zoom >= 16}
-              onClick={() => scale(zoom * 2)}
-            >
-              ＋
-            </button>
-            <button onClick={() => scale(1)}>맞춤</button>
-          </div>
-          <TrackEditor
-            rows={rows}
-            mix={mix}
-            t={t}
-            time={time}
-            total={total}
-            active={i}
-            seek={seek}
-            pause={() => voice.current?.pause()}
-            move={(r, start) => {
-              voice.current?.pause();
-              save({
-                ...mix,
-                cuts: { ...mix.cuts, [r.key]: { ...r.cut, start } },
-              });
-              seek(start);
-            }}
-            zoom={zoom}
-            mute={mute}
-            silence={(n) => {
-              voice.current?.pause();
-              silence(n);
-            }}
-            bg={bg?.name}
-            length={length}
-          />
-        </div>
-        <div className="tlPanel tlTools">
-          <h2>
-            {row.id}　{row.title}
-          </h2>
-          <small>
-            {clock(row.start / 1000)} – {clock(row.end / 1000)} ·{" "}
-            {duration.toFixed(2)}초
-          </small>
+
           {a?.kind === "image" && (
             <p className="effectSummary">
               {moves[row.cut.move]} · {tones[row.cut.tone ?? "none"]} ·{" "}

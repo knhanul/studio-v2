@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { timing } from "../src/lettering.ts";
 import { paintWeather, weatherSize } from "../src/weather.ts";
 import { transitionAt } from "../src/transitions.ts";
+import { formatCaptionText } from "../src/model.ts";
 import { photoFilters } from "./photo.mjs";
 import { spawn } from "node:child_process";
 import {
@@ -127,7 +128,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     t.cues
       .filter((c) => c.end > offset && c.start < offset + clip.count / fps)
       .map((c) => {
-        const text = c.text
+        const text = formatCaptionText(c.text)
           .replace(/[\x00-\x09\x0b-\x1f]/g, "")
           .replaceAll("\\", "＼")
           .replaceAll("{", "｛")

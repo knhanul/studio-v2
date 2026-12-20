@@ -95,7 +95,8 @@ ipcMain.on("nuni:cancel", (e) => {
 });
 app.on("will-quit", () => job?.kill());
 const connector = require("./dist/ai.cjs");
-async function connectAI(event, action, id, prompt, audio) {
+async function connectAI(event, action, id, prompt, audio, channel) {
+  const project = /^[a-f0-9-]{36}$/.test(channel) ? "nuni-"+channel+(action==="music"?"-music":"") : "nuni-v2";
   if (event.senderFrame.url !== pathToFileURL(file).href)
     throw Error("창을 확인하세요.");
   const media = ["image", "video", "text-video", "music"].includes(action);
@@ -136,7 +137,7 @@ async function connectAI(event, action, id, prompt, audio) {
       suggestion ? "ask" : action,
       id,
       prompt,
-      audio,
+      audio,project,
     );
   }
   if ((action === "guide" || action === "board") && audio)
@@ -176,7 +177,7 @@ async function connectAI(event, action, id, prompt, audio) {
     action === "guide" || action === "board" ? "ask" : action,
     id,
     prompt,
-    audio,
+    audio,project,
   );
 }
 ipcMain.handle("nuni:connector", async (...args) => {
@@ -185,6 +186,30 @@ ipcMain.handle("nuni:connector", async (...args) => {
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) };
   }
+});
+ipcMain.handle("nuni:copy", (e, text) => {
+  if (!sameWindow(e) || typeof text !== "string") return false;
+  require("electron").clipboard.writeText(text);
+  return true;
+});
+ipcMain.on("nuni:confirm", (e, message) => {
+  if (!sameWindow(e)) {
+    e.returnValue = false;
+    return;
+  }
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const res = require("electron").dialog.showMessageBoxSync(win, {
+    type: "question",
+    message: String(message ?? ""),
+    buttons: ["취소", "확인"],
+    cancelId: 0,
+    defaultId: 1,
+  });
+  if (win && !win.isDestroyed()) {
+    win.focus();
+    win.webContents.focus();
+  }
+  e.returnValue = res === 1;
 });
 
 const { render, encoder, inspect } = require("./dist/render.cjs");

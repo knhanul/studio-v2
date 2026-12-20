@@ -385,7 +385,19 @@ export function Sync({
                       {which === i ? "■" : "▶"} {i + 1}
                     </button>
                     <div>
-                      <b>{c.text}</b>
+                      <input
+                        type="text"
+                        className="resultText"
+                        aria-label={`${i + 1}행 자막 내용`}
+                        value={c.text}
+                        onChange={(e) =>
+                          setRows((prev) =>
+                            prev.map((r, j) =>
+                              j === i ? { ...r, text: e.target.value } : r,
+                            ),
+                          )
+                        }
+                      />
                       {c.heard && <small>인식　{c.heard}</small>}
                       <small>
                         {c.start === null || c.end === null

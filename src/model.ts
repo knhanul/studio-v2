@@ -58,6 +58,12 @@ export function clock(t: number, srt = false) {
     String(ms % 1000).padStart(3, "0")
   );
 }
+export function formatCaptionText(text: string) {
+  return text
+    .trim()
+    .replace(/(?<![:/])\s*\/\s*(?!\/)/g, "\n")
+    .trim();
+}
 export function subtitles(cues: Cue[], duration: number) {
   cues = cues.filter(
     (c) => c.text.trim() || c.start !== null || c.end !== null,
@@ -90,7 +96,7 @@ export function subtitles(cues: Cue[], duration: number) {
         " --> " +
         clock(end, true) +
         "\n" +
-        text.trim() +
+        formatCaptionText(text) +
         "\n"
       );
     })

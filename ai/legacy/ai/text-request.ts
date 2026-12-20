@@ -52,6 +52,7 @@ export function webImageNotReady(site: WebSiteConfig, s: WebAiStatus): string | 
 export function webVideoNotReady(site: WebSiteConfig, s: WebAiStatus): string | null {
   const why = webNotReady(site, s);
   if (why) return why;
+  if (site.id==="grok" && !s.versions.content?.referenceUpload) return "Grok 기준 이미지 전송에는 NUNI Studio Connector 1.1.0이 필요합니다. 새 확장 폴더를 로드하고 Grok 탭을 새로고침하세요.";
   if (!s.canVideo) return `${site.label} 확장이 장면 동영상 요청을 지원하지 않는 예전 버전입니다(NUNI Studio Connector 1.0.3 필요). AI 작업 관리자 › ${site.label} 에서 2단계 「확장 프로그램 폴더 열기」로 새 버전을 꺼내 Chrome 확장 페이지에서 ↻ 새로고침하고, ${site.label} 탭도 새로고침해 주세요.`;
   return null;
 }
@@ -78,7 +79,7 @@ export function makeWebAdapter(site: WebSiteConfig, conn: () => WebConnection): 
     async ask(prompt, o) {
       const media = o.mode === 'image' || o.mode === 'video' || o.mode === 'text-video' ? o.mode : null;
       const limit = media === 'video' || media === 'text-video' ? VIDEO_REQUEST_TIMEOUT_MS : media === 'image' ? IMAGE_REQUEST_TIMEOUT_MS : TEXT_REQUEST_TIMEOUT_MS;
-      const r = await conn().ask(prompt, {jobId: o.jobId ?? '', timeoutMs: o.timeoutMs ?? limit, signal: o.signal, onSent: o.onSent, onProgress: o.onProgress, ...(media ? {mode: media, sceneId: o.sceneId, projectId: o.projectId} : {})});
+      const r = await conn().ask(prompt, {jobId: o.jobId ?? '', timeoutMs: o.timeoutMs ?? limit, signal: o.signal, onSent: o.onSent, onProgress: o.onProgress, projectId:o.projectId, ...(media ? {mode: media, sceneId: o.sceneId, reference:o.reference} : {})});
       return {ok: r.ok, message: r.message, text: r.text, codeBlocks: r.codeBlocks, sendState: r.sendState, code: r.code, partialText: r.partialText, diagnostics: r.diagnostics, reply: r.partialText?.slice(0, 300), ...(r.images ? {images: r.images} : {}), ...(r.videos ? {videos: r.videos} : {})};
     }
   };

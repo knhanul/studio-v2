@@ -1,4 +1,53 @@
 import { lines } from "./model.ts";
+/**
+ * Smoothly attenuates brief keyboard click transients around recorded Spacebar
+ * tap timestamps (pre-keydown mechanical thump + post-keydown release clack)
+ * using cosine ramps so no harsh digital click or dead-silence gap is introduced.
+ */
+export function suppressClicks(
+  parts: Float32Array[],
+  rate: number,
+  times: number[],
+) {
+  const valid = times.filter((t) => Number.isFinite(t) && t > 0.05);
+  if (!valid.length || !parts.length) return parts;
+  const pre = Math.round(rate * 0.045);
+  const post = Math.round(rate * 0.125);
+  const ramp = Math.max(1, Math.round(rate * 0.025));
+  const floor = 0.02; // -34 dB: removes key click while keeping faint natural room tone
+  const windows = valid.map((t) => {
+    const center = Math.round(t * rate);
+    return {
+      a: Math.max(0, center - pre),
+      b: center + post,
+      fadeOutEnd: Math.max(0, center - pre) + ramp,
+      fadeInStart: Math.max(0, center + post - ramp),
+    };
+  });
+  let offset = 0;
+  return parts.map((part) => {
+    const out = new Float32Array(part);
+    const end = offset + out.length;
+    for (const w of windows) {
+      if (w.b <= offset || w.a >= end) continue;
+      const from = Math.max(offset, w.a);
+      const to = Math.min(end, w.b);
+      for (let g = from; g < to; g++) {
+        let gain = floor;
+        if (g < w.fadeOutEnd) {
+          const p = (g - w.a) / ramp;
+          gain = floor + (1 - floor) * 0.5 * (1 + Math.cos(Math.PI * p));
+        } else if (g > w.fadeInStart) {
+          const p = (w.b - g) / ramp;
+          gain = floor + (1 - floor) * 0.5 * (1 + Math.cos(Math.PI * p));
+        }
+        out[g - offset] *= gain;
+      }
+    }
+    offset = end;
+    return out;
+  });
+}
 export function wav(parts: Float32Array[], rate: number) {
   const size = parts.reduce((n, p) => n + p.length * 2, 0);
   const v = new DataView(new ArrayBuffer(size + 44));
@@ -106,11 +155,14 @@ export async function input(
     ctx.createMediaStreamSource(stream).connect(node);
     node.connect(ctx.destination);
     stream.getAudioTracks()[0].onended = onLost;
-    return async () => {
+    return async (suppressTimes: number[] = []) => {
       node.port.postMessage("stop");
       await Promise.race([finished, new Promise((r) => setTimeout(r, 900))]);
       close();
-      return wav(chunks, ctx.sampleRate);
+      const cleaned = suppressTimes.length
+        ? suppressClicks(chunks, ctx.sampleRate, suppressTimes)
+        : chunks;
+      return wav(cleaned, ctx.sampleRate);
     };
   } catch (e) {
     close();

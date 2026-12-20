@@ -20,7 +20,7 @@ export interface WebAiStatus {
   tabFound: boolean;
   loginState: 'unknown' | 'needed' | 'ready';
   message: string;
-  versions: {app: number; host: Peer; extension: Peer; content: {state: string; protocol?: number; send?: number; image?: number; video?: number; textVideo?: number; hasInput?: boolean} | null};
+  versions: {app: number; host: Peer; extension: Peer; content: {state: string; protocol?: number; send?: number; image?: number; video?: number; textVideo?: number; referenceUpload?:number; hasInput?: boolean} | null};
   /** 자동 요청 기능이 있는 확장·탭인가 (T-AI-11, 확장 0.2.0 부터) */
   canSend: boolean;
   /** 장면 이미지 요청 기능이 있는 확장·탭인가 (T-AI-13 2단계, Grok · 확장 1.0.2 부터) */
@@ -129,7 +129,7 @@ export class WebConnection {
    * 글 단계 요청 하나 (T-AI-11). 지금 열린 사이트 탭의 대화에 넣고 보내 응답을 받는다.
    * onSent: 보냈음이 확인되면 한 번. 취소(signal)는 확장에 수집 중단을 알리고 바로 끝낸다(사이트 화면의 생성은 그대로).
    */
-  async ask(prompt: string, o: {jobId: string; timeoutMs: number; signal?: AbortSignal; onSent?: () => void; onProgress?: (chars: number) => void; /** T-AI-13: 장면 이미지 요청, T-AI-14: 장면 동영상 요청, text-video: 텍스트 전용 동영상 */ mode?: 'image' | 'video' | 'text-video'; sceneId?: string; projectId?: string}): Promise<WebAskResult> {
+  async ask(prompt: string, o: {jobId: string; timeoutMs: number; signal?: AbortSignal; onSent?: () => void; onProgress?: (chars: number) => void; /** T-AI-13: 장면 이미지 요청, T-AI-14: 장면 동영상 요청, text-video: 텍스트 전용 동영상 */ mode?: 'image' | 'video' | 'text-video'; sceneId?: string; projectId?: string; reference?:string}): Promise<WebAskResult> {
     const L = this.site.label;
     if (!(await this.pipe.ensureConnected().catch(() => false))) return {ok: false, sendState: 'not_sent', code: 'HOST_NOT_CONNECTED', message: `${L} 연결 프로그램과 연결되지 않았습니다. 보내지 않았습니다.`};
     const requestId = randomUUID();
@@ -158,7 +158,16 @@ export class WebConnection {
         if (ev.kind === 'result') { finish({ok: true, sendState: 'sent', message: `${L} 가 답했습니다.`, text: ev.text, codeBlocks: ev.codeBlocks ?? [], ...(Array.isArray(ev.images) ? {images: ev.images.filter((i) => i && typeof i.downloadPath === 'string' && i.downloadPath)} : {}), ...(Array.isArray(ev.videos) ? {videos: ev.videos.filter((i) => i && typeof i.downloadPath === 'string' && i.downloadPath)} : {})}); return; }
         if (ev.kind === 'error') finish({ok: false, sendState: ev.sendState, code: ev.code, message: ev.message, partialText: ev.partialText, diagnostics: ev.diagnostics});
       });
-      this.pipe.send({protocolVersion: 1, requestId, type: 'SEND_PROMPT_REQUEST', timestamp: new Date().toISOString(), payload: {jobId: o.jobId, prompt, timeoutMs: o.timeoutMs, ...(o.mode ? {mode: o.mode, ...(o.sceneId ? {sceneId: o.sceneId} : {}), ...(o.projectId ? {projectId: o.projectId} : {})} : {})}})
+      const dispatch=async()=>{
+        const parts:string[]=[];
+        if(o.reference) for(let i=0;i<o.reference.length;i+=480000) parts.push(o.reference.slice(i,i+480000));
+        for(let index=0;index<parts.length;index++){
+          if(done)return;
+          await this.pipe.send({protocolVersion:1,requestId,type:'NUNI_REFERENCE_PART',timestamp:new Date().toISOString(),payload:{index,total:parts.length,part:parts[index]}});
+        }
+        if(done)return;
+        await this.pipe.send({protocolVersion: 1, requestId, type: 'SEND_PROMPT_REQUEST', timestamp: new Date().toISOString(), payload: {jobId: o.jobId, prompt, timeoutMs: o.timeoutMs,projectId:o.projectId,referenceParts:parts.length, ...(o.mode ? {mode: o.mode, ...(o.sceneId ? {sceneId: o.sceneId} : {}), } : {})}});
+      }; void dispatch()
         .catch((e) => finish({ok: false, sendState: 'not_sent', code: 'HOST_NOT_CONNECTED', message: `${L} 연결 프로그램에 보내지 못했습니다: ${e instanceof Error ? e.message : String(e)}`}));
     });
   }

@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type Mix, positions, type sequence } from "./timeline.ts";
-import { type Take } from "./model.ts";
+import { formatCaptionText, type Take } from "./model.ts";
 import {
   standard,
   faces,
@@ -59,8 +59,13 @@ export function Caption({
           : {}),
       }}
     >
-      <span style={{ background: mix.box ? "#000a" : "transparent" }}>
-        {cue.text}
+      <span
+        style={{
+          background: mix.box ? "#000a" : "transparent",
+          whiteSpace: "pre-line",
+        }}
+      >
+        {formatCaptionText(cue.text)}
       </span>
     </div>
   );

@@ -16,6 +16,7 @@
       { sel: '[contenteditable="true"][role="textbox"]', verified: true },
       { sel: 'textarea[aria-label*="Grok"]', verified: false },
       { sel: 'form textarea', verified: false },
+      { sel: '[contenteditable="true"]', verified: false },
       { sel: 'textarea', verified: false } // 진단: 1개 있으나 안 보임(숨은 칸) — 맨 뒤
     ],
     // 보내기 버튼

@@ -97,3 +97,24 @@ test("no caption data still yields a full recording scene", () => {
   assert.equal(localPlan(a, []).length, 1);
   assert.equal(sceneCues(c, 2000, 3000)[0].id, 1);
 });
+test("long pace groups a 2-minute work into 3-5 calm unified scenes instead of per-subtitle cuts", () => {
+  const longTake = {
+    name: "long.wav",
+    seconds: 120,
+    peaks: [],
+    data: "data:audio/wav;base64,QWJj",
+    cues: Array.from({ length: 10 }, (_, i) => ({
+      text: `${i + 1}번째 자막 문장입니다.`,
+      start: i * 12,
+      end: i * 12 + 10,
+    })),
+  };
+  const longCtx = context(p, longTake);
+  const longScenes = localPlan(longCtx, [], "full-video", "long");
+  assert.ok(longScenes.length >= 3 && longScenes.length <= 5);
+  assert.equal(longScenes[0].startMs, 0);
+  assert.ok(longScenes.every((s) => s.kind === "video"));
+  const prompt = planPrompt(longCtx, [], "시네마틱", "16:9", "k1", "image", "long");
+  assert.match(prompt, /절대로 자막 행마다 장면을 나누지 마세요/);
+  assert.match(prompt, /25~45초/);
+});

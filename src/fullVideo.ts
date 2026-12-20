@@ -65,6 +65,8 @@ export type FullVideoState = {
   pausedReason?: string;
   testAccepted?: boolean;
   boardStamp?: string;
+  /** When true (default), continuous clips auto-attach the previous clip's last frame. */
+  chainLastFrame?: boolean;
 };
 
 export function boardStampOf(b: Board) {
@@ -121,11 +123,32 @@ function guessHasCharacters(text: string, characters: string) {
   );
 }
 
+export function adaptPromptForStartFrame(
+  prompt: string,
+  prevClipId?: string,
+): string {
+  const base = prompt.trim();
+  const continuationLine = prevClipId
+    ? `Start seamlessly from the attached opening frame (the exact final frame of ${prevClipId}), preserving the exact subject appearance, clothing, lighting, color palette, and camera framing with no jump cut, flash, or reset.`
+    : "Start seamlessly from the attached opening frame (the exact final frame of the previous clip), preserving the exact subject appearance, clothing, lighting, color palette, and camera framing with no jump cut, flash, or reset.";
+  const replaced = base.replace(
+    /directly from text\s*\(no reference image required\)/i,
+    "continuing seamlessly from the attached opening frame",
+  );
+  if (/attached opening frame/i.test(replaced)) {
+    return /preserving the exact subject appearance/i.test(replaced)
+      ? replaced
+      : `${continuationLine} ${replaced}`;
+  }
+  return `${continuationLine} ${replaced}`;
+}
+
 export function composeClipPrompt(
   brief: DirectorBrief,
   clip: Omit<ClipPlan, "koNote" | "grokPrompt">,
   prev?: ClipPlan,
   art?: Art,
+  hasStartFrame = false,
 ) {
   const noPerson = art?.subject === 4 || !clip.hasCharacters;
   const styleDirective = art
@@ -157,7 +180,12 @@ export function composeClipPrompt(
   ].filter(Boolean);
 
   const grokParts = [
-    `Create a ${clip.targetSeconds.toFixed(0)}-second silent cinematic video clip in ${brief.ratio} aspect ratio directly from text (no reference image required).`,
+    hasStartFrame
+      ? `Create a ${clip.targetSeconds.toFixed(0)}-second silent cinematic video clip in ${brief.ratio} aspect ratio, continuing seamlessly from the attached opening frame.`
+      : `Create a ${clip.targetSeconds.toFixed(0)}-second silent cinematic video clip in ${brief.ratio} aspect ratio directly from text (no reference image required).`,
+    hasStartFrame
+      ? "Start seamlessly from the attached opening frame (the exact final frame of the previous clip), preserving the exact subject appearance, clothing, lighting, color palette, and camera framing with no jump cut, flash, or reset."
+      : "",
     brief.theme.trim() ? `Theme: ${brief.theme.trim()}.` : "",
     brief.era.trim() ? `Era: ${brief.era.trim()}.` : "",
     brief.setting.trim() ? `Setting: ${brief.setting.trim()}.` : "",
@@ -236,7 +264,14 @@ export function planClips(
       const prev = result.at(-1);
       const old = oldById.get(id);
       const continuity: Continuity =
-        old?.continuity ?? (clipIndex > 0 ? "continuous" : "independent");
+        old?.continuity ??
+        (b.pace === "long"
+          ? result.length > 0
+            ? "continuous"
+            : "independent"
+          : clipIndex > 0
+            ? "continuous"
+            : "independent");
       const baseText = [excerpt, s.visual, s.title].filter(Boolean).join(" ");
       const hasCharacters =
         old?.hasCharacters ?? guessHasCharacters(baseText, brief.characters);
@@ -311,6 +346,7 @@ export function freshFullVideo(
     clips: planClips(b, c, clipSeconds, brief),
     attempts: {},
     boardStamp: boardStampOf(b),
+    chainLastFrame: true,
   };
 }
 

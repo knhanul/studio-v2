@@ -295,7 +295,48 @@
      *  {kind:'sent'} · {kind:'progress', chars} · {kind:'result', text, codeBlocks} ·
      *  {kind:'error', sendState:'not_sent'|'uncertain'|'sent', code, message, diagnostics}
      */
-    async function send({ jobId, prompt, timeoutMs, mode, expectImage }, emit) {
+    async function attachReference(input, data, cancelled){
+      const m=/^data:(image\/(?:jpeg|png|webp));base64,/.exec(data);
+      if(!m || data.length>24000000) return false;
+      const getRoot=(el)=>el.closest('form')||el.closest('[role="form"]')||el.parentElement?.parentElement?.parentElement;
+      const root=getRoot(input);
+      if(!root || root===doc.body)return false;
+      const isPreview=(r,el,img)=>!el.contains(img)&&((img.naturalWidth>=24&&img.naturalHeight>=24)||/^(blob:|data:image)/.test(img.src));
+      const previews=(r=root,el=input)=>[...r.querySelectorAll('img')].filter(img=>isPreview(r,el,img));
+      const files=[...root.querySelectorAll('input[type=file]')];
+      if(files.some(x=>x.files?.length)||previews().length)return false;
+      const bytes=win.atob(data.slice(m[0].length));
+      const file=new win.File([Uint8Array.from(bytes,c=>c.charCodeAt(0))],"nuni-reference."+m[1].split('/')[1],{type:m[1]});
+      const dt=new win.DataTransfer();dt.items.add(file);
+      const picker=files.find(x=>!x.disabled&&(!x.accept||x.accept.includes('image')));
+      if(picker){
+        picker.files=dt.files;
+        picker.dispatchEvent(new win.Event("change",{bubbles:true}));
+      }else{
+        input.focus();
+        input.dispatchEvent(new win.ClipboardEvent("paste",{clipboardData:dt,bubbles:true,cancelable:true}));
+      }
+      let since=0;
+      for(const start=now();now()-start<25000;await sleep(250)){
+        if(cancelled()||!root.isConnected)return false;
+        const imgs=previews();
+        if(imgs.length===1&&imgs[0].complete&&imgs[0].naturalWidth>0&&!root.querySelector('[aria-busy=true],[role=progressbar],progress')){
+          if(!since)since=now();
+          if(now()-since>=1200)return async ()=>{
+            for(const t0=now();now()-t0<3000;await sleep(150)){
+              const curComp=firstVisible('composer')?.el||input;
+              const curRoot=root.isConnected?root:getRoot(curComp);
+              if(!curRoot||curRoot===doc.body)continue;
+              const cur=previews(curRoot,curComp);
+              if(cur.length===1&&cur[0].complete&&cur[0].naturalWidth>0)return true;
+            }
+            return false;
+          };
+        }else since=0;
+      }
+      return false;
+    }
+    async function send({ jobId, prompt, timeoutMs, mode, expectImage, reference }, emit) {
       const imageMode = mode === 'image';
       const textVideoMode = mode === 'text-video';
       const videoMode = mode === 'video' || textVideoMode;
@@ -311,7 +352,11 @@
         if (!comp) return stop('not_sent', 'NO_INPUT', `${label} 화면에서 입력칸을 찾지 못했습니다. 보내지 않았습니다(화면이 바뀌었을 수 있음 — 진단 정보를 보내 주세요).`, 'check');
         if (norm(textOf(comp.el))) return stop('not_sent', 'COMPOSER_NOT_EMPTY', `${label} 입력칸에 글이 남아 있습니다. 지우고 다시 시도해 주세요. 보내지 않았습니다.`, 'check');
         if (busy()) return stop('not_sent', 'SITE_BUSY', `${label} 가 아직 앞의 답을 쓰고 있습니다. 끝난 뒤 다시 시도해 주세요. 보내지 않았습니다.`, 'check');
-        if (mode === 'video') {
+        let verify;
+        if(mode==="video"&&reference){
+          verify=await attachReference(comp.el,reference,cancelled).catch(()=>false);
+          if(!verify||!comp.el.isConnected||norm(textOf(comp.el)))return stop('not_sent','UPLOAD_FAILED','Grok 기준 이미지 첨부를 확인할 수 없어 요청을 보내지 않았습니다. 입력칸과 첨부를 비우세요. 계속 실패하면 기준 이미지를 저장하고 같은 대화에서 직접 제작한 뒤 파일을 가져오세요.','attach');
+        }else if (mode === 'video') {
           // T-AI-14 L1: 「위 이미지」 = 대화의 마지막 생성 이미지가 그 장면 기준 이미지일 때만 보냄 (텍스트 전용 text-video 모드에서는 검사 생략)
           const lastImg = lastGeneratedImage();
           if (!expectImage || !lastImg || pathOf(lastImg) !== pathOf(expectImage)) return stop('not_sent', 'REF_NOT_LAST', `${label} 대화의 마지막 이미지가 이 장면 기준 이미지가 아닙니다(다른 이미지가 뒤에 있거나 다른 대화가 열려 있음). 기준 이미지 카드에서 「기준 이미지 재생성」으로 ${label} 에서 다시 만든 뒤 바로 동영상을 요청하거나, 동영상 프롬프트를 복사해 직접 만들어 연결해 주세요. 보내지 않았습니다.`, 'check', { lastImage: !!lastImg });
@@ -331,6 +376,7 @@
           if (b && enabled(b.el)) { btn = b; break; }
         }
         if (!btn) { clearComposer(comp.el); return stop('not_sent', 'NO_SEND_BUTTON', `${label} 의 보내기 버튼을 찾지 못했습니다. 넣은 글을 지우고 멈췄습니다(보내지 않음).`, 'send', { method: ins.method }); }
+        if(verify&&!(await verify())){clearComposer(comp.el);return stop('not_sent','REFERENCE_CHANGED','기준 이미지가 변경되어 전송을 멈췄습니다.','attach');}
         btn.el.click();
 
         // 보냈는지 확인: 새 내 메시지 또는 입력칸이 빔

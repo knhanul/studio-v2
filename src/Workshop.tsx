@@ -1,3 +1,4 @@
+import { AISettings } from "./AssistPanel";
 import { useEffect, useState } from "react";
 import {
   archive,
@@ -101,7 +102,8 @@ export function Workshop({ start }: { start: (s: Session) => void }) {
         <b>
           <i>∿</i> NUNI <span>Studio</span>
         </b>
-        <small>v2 · 0.20.0</small>
+        <small>v2 · 0.23.0</small>
+        <AISettings locked={busy} />
         <div className="spacer">작품 관리</div>
         <label>
           백업 열기

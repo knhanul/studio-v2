@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { context, localPlan, signature, validateBoard } from "../src/board.ts";
 import { freshMedia, tasks, status, bind, validateLibrary } from "../src/media.ts";
 import {
+  adaptPromptForStartFrame,
   freshFullVideo,
   planClips,
   composeClipPrompt,
@@ -245,7 +246,7 @@ test("extension and bridge keep REF_IMAGE_UNKNOWN for video and add textVideo wi
   const manifest = JSON.parse(
     readFileSync("integrations/connector/extension/manifest.json", "utf8"),
   );
-  assert.equal(manifest.version, "1.0.8");
+  assert.equal(manifest.version, "1.1.0");
   const sw = readFileSync("integrations/connector/extension/grok/grok-sw.js", "utf8");
   assert.match(sw, /textVideo:\s*1/);
   assert.match(sw, /REF_IMAGE_UNKNOWN/);
@@ -281,7 +282,83 @@ test("sequence never throws when full-video board scenes outnumber saved fullVid
     ],
   };
   const rows = sequence(b2, c.total, defaults(), m);
-  assert.equal(rows.length, 2);
-  assert.equal(rows[1].id, "S02");
-  assert.equal(rows[1].note, "미디어 없음");
+  assert.ok(rows.length >= 2);
+  const s02 = rows.find((r) => r.id === "S02");
+  assert.ok(s02);
+  assert.equal(s02.note, "미디어 없음");
+});
+
+test("sequence expands every full-video clip onto the timeline with its own asset", () => {
+  const p = makeProject(30);
+  const c = context(p, p.takes[0]);
+  const b = {
+    mode: "full-video",
+    clipSeconds: 10,
+    scenes: [{ startMs: 0, kind: "video", title: "전체", visual: "호수", motion: "천천히", mood: "고요" }],
+    style: "수채화",
+    ratio: "16:9",
+    source: "로컬",
+    signature: signature(c),
+    confirmed: true,
+  };
+  const fv = freshFullVideo(b, c, 10);
+  let m = { ...freshMedia(), includeMusic: false, fullVideo: fv };
+  const jobs = tasks(b, c.total, m);
+  for (const j of jobs) {
+    m = bind(m, j, {
+      id: "vid-" + j.key,
+      job: j.key,
+      kind: "video",
+      data: "data:video/mp4;base64,AAAA",
+      name: j.key + ".mp4",
+      seconds: 10,
+      width: 1280,
+      height: 720,
+      from: "mock",
+      prompt: j.prompt,
+      basis: j.basis,
+      reference: "",
+    });
+  }
+  const rows = sequence(b, c.total, defaults(), m);
+  assert.equal(rows.length, 3);
+  assert.deepEqual(
+    rows.map((r) => [r.id, r.asset?.id]),
+    [
+      ["S01-C01", "vid-S01-C01"],
+      ["S01-C02", "vid-S01-C02"],
+      ["S01-C03", "vid-S01-C03"],
+    ],
+  );
+  assert.equal(rows[0].start, 0);
+  assert.equal(rows.at(-1).end, 30000);
+});
+
+test("last-frame chaining defaults on and adapts prompts cleanly without text-only contradiction", () => {
+  const p = makeProject(20);
+  const c = context(p, p.takes[0]);
+  const b = {
+    mode: "full-video",
+    clipSeconds: 10,
+    scenes: [{ startMs: 0, kind: "video", title: "전체", visual: "호수", motion: "천천히 전진", mood: "고요" }],
+    style: "수채화",
+    ratio: "16:9",
+    source: "로컬",
+    signature: signature(c),
+    confirmed: true,
+  };
+  const fv = freshFullVideo(b, c, 10);
+  assert.equal(fv.chainLastFrame, true);
+  assert.equal(fv.clips[0].continuity, "independent");
+  assert.equal(fv.clips[1].continuity, "continuous");
+
+  const adapted = adaptPromptForStartFrame(fv.clips[1].grokPrompt, fv.clips[0].id);
+  assert.doesNotMatch(adapted, /no reference image required/i);
+  assert.match(adapted, /attached opening frame/i);
+  assert.match(adapted, /S01-C01/);
+  assert.match(adapted, /No spoken dialogue/);
+
+  const builtDirect = composeClipPrompt(fv.brief, fv.clips[1], fv.clips[0], undefined, true);
+  assert.match(builtDirect.grokPrompt, /attached opening frame/i);
+  assert.doesNotMatch(builtDirect.grokPrompt, /no reference image required/i);
 });

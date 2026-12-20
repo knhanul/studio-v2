@@ -1,15 +1,17 @@
+import {conversationTab, referenceBuffer} from '../conversation.js';
 /**
  * NUNI Studio Connector — Grok 부분 서비스 워커 (T-AI-05, T-AI-12: 합친 확장의 sw.js 가 모듈로 불러옴).
  * Native Messaging(com.nuni.studio.grok) ↔ grok.com content script 중계.
  * 연결 확인(HELLO·PING·상태)·선택자 진단·이미지 진단(T-AI-13, 읽기만), 장면 이미지 요청·받기(T-AI-13 2단계, chrome.downloads),
  * 장면 동영상 요청·받기(T-AI-14 3단계: 대화의 마지막 이미지 = 그 장면 기준 이미지일 때만 글 요청, mp4 받기), 그리고 T-AI-11 글 단계 자동 요청 중계(SEND_PROMPT_REQUEST → 탭 → SEND_PROMPT_EVENT).
  */
+const refs=referenceBuffer();
 const HOST_NAME = 'com.nuni.studio.grok';
 const PROTOCOL_VERSION = 1;
 /** Grok 연결 프로토콜 수준 (content.js·host.mjs·앱과 같아야 함) */
 const GROK_PROTOCOL = 1;
 /** 이 서비스 워커 코드의 빌드 표식 — manifest 버전과 같아야 함(정적 점검) */
-const BG_BUILD = '1.0.8';
+const BG_BUILD = '1.1.0';
 const SW_FILE = 'grok/grok-sw.js';
 const SW_STARTED_AT = new Date().toISOString();
 const CONTENT_FILES = ['grok/grok-selectors.js', 'web/web-dom.js', 'grok/content.js'];
@@ -100,7 +102,7 @@ async function status() {
   if (tab?.id) {
     const r = await deliver(tab.id, { type: 'PING_CONTENT' });
     if (r.delivered && r.response) {
-      content = { state: Number(r.response.protocol) >= GROK_PROTOCOL ? 'ok' : 'outdated', protocol: r.response.protocol, send: Number(r.response.send) || 0, image: Number(r.response.image) || 0, video: Number(r.response.video) || 0, textVideo: Number(r.response.textVideo) || 0, hasInput: !!r.response.hasInput };
+      content = { state: Number(r.response.protocol) >= GROK_PROTOCOL ? 'ok' : 'outdated', protocol: r.response.protocol, send: Number(r.response.send) || 0, image: Number(r.response.image) || 0, video: Number(r.response.video) || 0, referenceUpload:Number(r.response.referenceUpload)||0, textVideo: Number(r.response.textVideo) || 0, hasInput: !!r.response.hasInput };
       loginState = r.response.loginState || 'unknown';
     } else content = { state: 'unknown', error: r.error || 'empty' };
   }
@@ -133,23 +135,28 @@ const sending = new Map(); // jobId → { requestId, tabId, mode, sceneId, proje
 async function handleSend(msg) {
   const p = msg.payload || {};
   const ev = (event) => sendToHost(envelope('SEND_PROMPT_EVENT', msg.requestId, { jobId: p.jobId, event }));
-  const tab = await pickGrokTab();
+  let tab;
+  try {tab=await conversationTab("Grok",p.projectId,GROK_URL,pickGrokTab)}
+  catch(e){return ev({kind:"error",sendState:"not_sent",code:"CHAT_CHANGED",message:e.message})}
   if (!tab?.id) return ev({ kind: 'error', sendState: 'not_sent', code: 'NO_TAB', message: 'Grok 탭을 찾을 수 없습니다. Chrome 에서 grok.com 을 열어 주세요. 보내지 않았습니다.' });
   const mode = p.mode === 'image' || p.mode === 'video' || p.mode === 'text-video' ? p.mode : undefined;
   if (mode) {
     // 예전 탭 스크립트(이미지·동영상·텍스트 전용 동영상 요청을 모름)는 글 요청처럼 보내 버리므로, 보내기 전에 확인한다
     const ping = await deliver(tab.id, { type: 'PING_CONTENT' });
+    if(p.referenceParts && !ping.response?.referenceUpload)return ev({kind:"error",sendState:"not_sent",code:"TAB_OLD",message:"Grok 탭을 새로고침하세요. 전송하지 않았습니다."});
     const capKey = mode === 'text-video' ? 'textVideo' : mode;
     if (!ping.delivered || !Number(ping.response?.[capKey])) return ev({ kind: 'error', sendState: 'not_sent', code: 'CONTENT_OUTDATED', message: `Grok 탭에 ${mode === 'text-video' ? '텍스트 전용 동영상' : mode === 'video' ? '동영상' : '이미지'} 요청을 모르는 예전 확장 코드가 남아 있습니다. Connector 1.0.8 이상으로 업데이트하고 Grok 탭을 새로고침해 주세요. 보내지 않았습니다.` });
   }
   let expectImage;
-  if (mode === 'video') {
+  const reference=p.referenceParts?refs.take(msg.requestId,p.referenceParts):null;
+  if(p.referenceParts&&!reference)return ev({kind:"error",code:"REFERENCE_MISSING",sendState:"not_sent",message:"기준 이미지가 온전히 전달되지 않아 중단했습니다."});
+  if (mode === 'video' && !reference) {
     // T-AI-14 L1: 「위 이미지」가 그 장면 기준 이미지여야 함 — 이 확장이 그 장면 이미지를 받을 때 기억한 주소 (기존 이미지 기반 video만 유지)
     expectImage = await sceneImage(p.projectId, p.sceneId);
     if (!expectImage) return ev({ kind: 'error', sendState: 'not_sent', code: 'REF_IMAGE_UNKNOWN', message: `이 장면 기준 이미지를 Grok 자동 요청으로 만든 기록이 없습니다(직접 연결했거나 확장 1.0.3 이전에 만든 이미지). 기준 이미지 카드에서 「기준 이미지 재생성」으로 Grok 에서 다시 만든 뒤 바로 동영상을 요청하거나, 동영상 프롬프트를 복사해 직접 만들어 연결해 주세요. 보내지 않았습니다.` });
   }
   sending.set(p.jobId, { requestId: msg.requestId, tabId: tab.id, mode, sceneId: p.sceneId, projectId: p.projectId });
-  const r = await deliver(tab.id, { type: 'SEND_PROMPT', jobId: p.jobId, prompt: p.prompt, timeoutMs: p.timeoutMs, mode, ...(expectImage ? { expectImage } : {}) });
+  const r = await deliver(tab.id, { type: 'SEND_PROMPT', jobId: p.jobId, prompt: p.prompt, timeoutMs: p.timeoutMs, mode, reference, ...(expectImage ? { expectImage } : {}) });
   if (!r.delivered || !r.response?.accepted) {
     sending.delete(p.jobId);
     ev({ kind: 'error', sendState: 'not_sent', code: r.delivered ? 'CONTENT_OUTDATED' : 'NO_CONTENT_SCRIPT', message: r.delivered ? 'Grok 탭에 예전 확장 코드가 남아 있습니다. Grok 탭을 새로고침해 주세요. 보내지 않았습니다.' : `Grok 탭이 응답하지 않았습니다(${r.error || 'empty'}). 탭을 새로고침해 주세요. 보내지 않았습니다.` });
@@ -307,6 +314,7 @@ function onNativeMessage(msg) {
   }
   if (msg.type === 'SELECTOR_PROBE_REQUEST') { void handleProbe(msg.requestId); return; }
   if (msg.type === 'IMAGE_PROBE_REQUEST') { void handleImageProbe(msg.requestId); return; }
+  if(msg.type==="NUNI_REFERENCE_PART"){refs.push(msg.requestId,msg.payload||{});return;}
   if (msg.type === 'SEND_PROMPT_REQUEST') { void handleSend(msg); return; }
   if (msg.type === 'CANCEL_PROMPT_REQUEST') { void handleCancel(msg); return; }
 }

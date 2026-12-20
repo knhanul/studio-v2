@@ -42,7 +42,9 @@ pipeClient.onMessage((m: any) => {
           mimeType: data.mimeType,
         });
       else if (data.state === "interrupted")
-        media.finish(data.message || "다운로드가 중단되었습니다. 파일을 직접 가져오세요.");
+        media.finish(
+          data.message || "다운로드가 중단되었습니다. 파일을 직접 가져오세요.",
+        );
       return;
     }
     if (m.type === "ERROR") {
@@ -58,7 +60,7 @@ pipeClient.onMessage((m: any) => {
     done("", data.text || data.codeBlocks?.[0]?.text || data.codeBlocks?.[0]);
   if (m.type === "ERROR") done(data.message || "Gemini 응답 수신 실패");
 });
-function gemini(prompt: string, audio?: string) {
+function gemini(prompt: string, audio?: string, projectId = "nuni-v2") {
   const requestId = randomUUID(),
     jobId = randomUUID();
   return new Promise<string>((ok, no) => {
@@ -82,7 +84,7 @@ function gemini(prompt: string, audio?: string) {
       .submitPrompt({
         requestId,
         jobId,
-        projectId: "nuni-v2",
+        projectId,
         stage: "analysis",
         prompt,
         ...(audio
@@ -105,7 +107,12 @@ function gemini(prompt: string, audio?: string) {
       .catch((e) => done(String(e)));
   });
 }
-function geminiFile(stage: string, prompt: string, reference?: string) {
+function geminiFile(
+  stage: string,
+  prompt: string,
+  reference?: string,
+  projectId = "nuni-v2",
+) {
   const jobId = randomUUID(),
     requestId = randomUUID();
   return new Promise<any>((accept, reject) => {
@@ -125,7 +132,7 @@ function geminiFile(stage: string, prompt: string, reference?: string) {
       .submitPrompt({
         requestId,
         jobId,
-        projectId: "nuni-v2",
+        projectId,
         sceneId: "shot-" + jobId.slice(0, 8),
         stage,
         prompt,
@@ -159,6 +166,7 @@ export async function handle(
   id: string,
   prompt?: string,
   audio?: string,
+  projectId = "nuni-v2",
 ) {
   if (!providers.includes(id)) throw Error("지원하지 않는 AI");
   if (action === "extension")
@@ -170,9 +178,15 @@ export async function handle(
   if (action === "register") {
     if (process.platform !== "win32")
       throw Error("Windows에서만 등록할 수 있습니다.");
-    if (id === "gemini") return registerNativeHost().message;
-    if (Object.hasOwn(sites, id)) return registerSiteHost(sites[id]).message;
-    throw Error("웹 AI만 등록할 수 있습니다.");
+    const result =
+      id === "gemini"
+        ? registerNativeHost()
+        : Object.hasOwn(sites, id)
+          ? registerSiteHost(sites[id])
+          : null;
+    if (!result) throw Error("웹 AI만 등록할 수 있습니다.");
+    if (!result.ok) throw Error(result.message);
+    return result.message;
   }
   if (action === "pick" && Object.hasOwn(tools, id))
     return (await cliPick(tools[id], () => null)).message;
@@ -182,7 +196,10 @@ export async function handle(
   if (media) {
     if (
       id !== "gemini" &&
-      !(id === "grok" && (action === "image" || isTextVideo))
+      !(
+        id === "grok" &&
+        (action === "image" || action === "video" || isTextVideo)
+      )
     )
       throw Error("지원하지 않는 미디어 연결");
     if (
@@ -218,18 +235,29 @@ export async function handle(
           ? "Native Host 연결 안 됨 · Chrome에서 NUNI Studio Connector가 켜져 있는지 확인하세요. 계속 실패하면 AI 연결에서 Gemini 호스트 등록 경로를 확인하세요."
           : s.message + " Gemini 탭과 로그인을 확인하세요.";
       if (!error && isCheckTextVideo) {
-        const version = s.diagnostics?.status?.extension?.version ?? "확인 불가";
-        return "Gemini 텍스트 전용 동영상 연결 확인 완료 · Connector " + version;
+        const version =
+          s.diagnostics?.status?.extension?.version ?? "확인 불가";
+        return (
+          "Gemini 텍스트 전용 동영상 연결 확인 완료 · Connector " + version
+        );
       }
       if (!error && (action === "check" || (action === "ask" && audio))) {
         const status = s.diagnostics?.status;
         const version = status?.extension?.version ?? "확인 불가";
         if (!status?.content?.audioOnce) {
-          const help = "Gemini 음성 중복 방지 기능을 확인하지 못했습니다. 현재 확장 " + version + " · Chrome에서 Connector 1.0.7 이상을 로드한 뒤 Gemini 탭도 새로고침하세요.";
+          const help =
+            "Gemini 음성 중복 방지 기능을 확인하지 못했습니다. 현재 확장 " +
+            version +
+            " · Chrome에서 Connector 1.0.7 이상을 로드한 뒤 Gemini 탭도 새로고침하세요.";
           if (action === "check") return "기본 연결됨 · " + help;
           throw Error(help + " 녹음을 보내지 않았습니다.");
         }
-        if (action === "check") return "Gemini 연결 확인 완료 · Connector " + version + " · 음성 1회 첨부 지원";
+        if (action === "check")
+          return (
+            "Gemini 연결 확인 완료 · Connector " +
+            version +
+            " · 음성 1회 첨부 지원"
+          );
       }
     } else if (isCheckTextVideo) {
       if (id !== "grok")
@@ -242,7 +270,9 @@ export async function handle(
       error = isTextVideo
         ? await adapters.grok.checkTextVideo!()
         : media
-          ? await adapters.grok.checkImage!()
+          ? action === "video"
+            ? await adapters.grok.checkVideo!()
+            : await adapters.grok.checkImage!()
           : await adapters[id].check();
     if (error) throw Error(error);
     if (action === "check") return "연결 확인 완료 · " + id;
@@ -252,12 +282,18 @@ export async function handle(
       const started = Date.now();
       let file;
       if (id === "gemini")
-        file = await geminiFile(isTextVideo ? "video" : action, prompt, audio);
-      else if (isTextVideo) {
+        file = await geminiFile(
+          isTextVideo ? "video" : action,
+          prompt,
+          audio,
+          projectId,
+        );
+      else if (isTextVideo || action === "video") {
         const r = await adapters.grok.ask(prompt, {
-          mode: "text-video",
+          mode: isTextVideo ? "text-video" : "video",
+          reference: isTextVideo ? undefined : audio,
           jobId: randomUUID(),
-          projectId: "nuni-v2",
+          projectId,
           sceneId: "clip-" + randomUUID().slice(0, 8),
         });
         if (!r.ok || !r.videos?.length)
@@ -267,7 +303,7 @@ export async function handle(
         const r = await adapters.grok.ask(prompt, {
           mode: "image",
           jobId: randomUUID(),
-          projectId: "nuni-v2",
+          projectId,
           sceneId: "shot-" + randomUUID().slice(0, 8),
         });
         if (!r.ok || !r.images?.length)
@@ -291,8 +327,9 @@ export async function handle(
       throw Error(
         "음성은 Gemini에서만 첨부할 수 있습니다. 긴 녹음은 직접 첨부하세요.",
       );
-    if (id === "gemini") return await gemini(prompt, audio);
+    if (id === "gemini") return await gemini(prompt, audio, projectId);
     const r = await adapters[id].ask(prompt, {
+      projectId,
       jobId: randomUUID(),
       timeoutMs: 480000,
     });

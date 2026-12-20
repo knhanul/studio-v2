@@ -38,7 +38,13 @@ function noise(f: number) {
   }
   return masks.get(q);
 }
-function LastFrame({ row }: { row: Rows[number] }) {
+function LastFrame({
+  row,
+  videoUrls,
+}: {
+  row: Rows[number];
+  videoUrls?: Map<string, string>;
+}) {
   const a = row.asset,
     cut = row.cut;
   if (!a) return null;
@@ -56,7 +62,7 @@ function LastFrame({ row }: { row: Rows[number] }) {
         muted
         playsInline
         preload="auto"
-        src={a.data}
+        src={videoUrls?.get(a.id) ?? a.data}
         style={{ objectFit: cut.fit }}
         onLoadedMetadata={(e) => {
           e.currentTarget.currentTime = frame.time;
@@ -83,6 +89,7 @@ export function TransitionOverlay({
   settings,
   weather,
   ratio,
+  videoUrls,
 }: {
   weather?: Record<string, Weather>;
   ratio: string;
@@ -90,6 +97,7 @@ export function TransitionOverlay({
   index: number;
   time: number;
   settings?: Transitions;
+  videoUrls?: Map<string, string>;
 }) {
   if (!settings) return null;
   const r = rows[index],
@@ -129,7 +137,7 @@ export function TransitionOverlay({
     <>
       {(!dip || f < 0.5) && (
         <div className="joinLayer" style={style}>
-          <LastFrame row={rows[index - 1]} />
+          <LastFrame row={rows[index - 1]} videoUrls={videoUrls} />
           {weather?.[rows[index - 1].key] && (
             <WeatherLayer
               ratio={ratio}
@@ -217,7 +225,7 @@ export function SceneTransitions({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft, edit] = useState(emptyTransitions),
-    [all, setAll] = useState<Join>({ kind: "fade", ms: 800 });
+    [all, setAll] = useState<Join>({ kind: "fade", ms: 500 });
   function save(ms?: number) {
     dialog.current?.close();
     apply(draft, ms);

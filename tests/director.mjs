@@ -103,3 +103,36 @@ test("Image detail uses contrast rather than interpreting subjects", () => {
   for (const n of [1, 3]) pixels.fill(255, n * 4, n * 4 + 3);
   assert.equal(describePixels(pixels, 12, 1).detail, "왼쪽");
 });
+test("Unified direction prompt includes full work interpretation, visual style, and effect guidelines", () => {
+  const withGuide = {
+    ...p,
+    guide: {
+      title: p.title,
+      author: p.author,
+      body: p.body,
+      style: "차분하게",
+      origin: "AI",
+      theme: "겨울밤의 고요한 그리움",
+      speaker: "먼 곳을 바라보는 화자",
+      direction: "처음은 담담하게, 끝은 여운 있게",
+      stanzas: ["고요한 도입", "깊어지는 그리움"],
+      rows: t.cues.map((_, idx) => ({
+        id: idx + 1,
+        end: idx === 0 ? "long" : "short",
+        emphasis: idx === 0 ? "달빛" : "",
+        after: "",
+        note: idx === 0 ? "숨을 고르고" : "",
+        pin: false,
+      })),
+    },
+  };
+  const enriched = brief(withGuide, r, {}, []);
+  const req = directorRequest(enriched);
+  assert.ok(!req.prompt.includes("base64"));
+  assert.ok(req.prompt.includes("겨울밤의 고요한 그리움"));
+  assert.ok(req.prompt.includes("먼 곳을 바라보는 화자"));
+  assert.ok(req.prompt.includes("깊어지는 그리움"));
+  assert.ok(req.prompt.includes("달빛"));
+  assert.ok(req.prompt.includes("visualStyle"));
+  assert.ok(req.prompt.includes("연출 풍부화 원칙"));
+});

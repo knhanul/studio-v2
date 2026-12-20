@@ -230,70 +230,6 @@ nav b {
   gap: var(--gap);
   padding: 0 var(--gap) var(--gap);
 }
-.ribbon {
-  flex: none;
-  display: flex;
-  align-items: center;
-  padding: 6px 9px;
-  margin: 0 calc(-1 * var(--gap));
-  background: white;
-  border-bottom: 1px solid var(--edge);
-  min-height: 65px;
-}
-.ribbonTitle {
-  padding: 0 16px 0 8px;
-  min-width: 110px;
-}
-.ribbonTitle strong {
-  font:
-    600 10px/16px "Segoe UI",
-    sans-serif;
-  letter-spacing: 0.09em;
-  color: #2e64ad;
-}
-.commands,
-.toolGroup > div,
-.commands .transport,
-.commands .compare,
-.commands .modes,
-.commands .tlControls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-  margin: 0;
-}
-.commands {
-  min-width: 0;
-  gap: 6px;
-}
-#root .toolGroup {
-  margin: 0;
-  min-width: 0;
-  padding: 0 5px 0 11px;
-  border: none;
-  border-left: 1px solid #dde3ee;
-}
-#root .toolGroup :is(button, label, select) {
-  width: auto;
-  margin: 0;
-  white-space: nowrap;
-  padding: 6px 10px;
-  flex: none;
-}
-#root .toolGroup small {
-  display: block;
-  text-align: center;
-  margin-top: 3px;
-  font-size: 11px;
-  line-height: 14px;
-  color: #657992;
-}
-#root .commands .tlControls output {
-  margin: 0 10px;
-  order: 0;
-  width: auto;
-}
 .surface {
   min-height: 0;
   min-width: 0;
@@ -349,11 +285,11 @@ nav b {
   flex-shrink: 0;
 }
 #root .grid .title {
-  margin: 17px 0 0;
-  font-size: 26px;
+  margin: 14px 0 0;
+  font-size: 20px;
 }
 #root .grid .author {
-  margin: 10px 0;
+  margin: 8px 0;
 }
 #root .grid :is(.body, article, .scroll) {
   min-height: 0;
@@ -361,8 +297,8 @@ nav b {
   flex: 1;
 }
 #root .body {
-  font-size: 20px;
-  padding-top: 14px;
+  font-size: 15px;
+  padding-top: 10px;
 }
 #root .grid aside strong {
   display: block;
@@ -389,6 +325,17 @@ nav b {
 #root .cue button,
 #root .cue input {
   padding: 5px 3px;
+}
+#root .sync .result input.resultText {
+  width: 100%;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 3px 6px;
+  border: 1px solid #d4dfeb;
+  border-radius: 5px;
+  background: #fff;
+  margin-bottom: 3px;
 }
 #root .invalidCue input {
   border-color: #e8ae87;
@@ -614,23 +561,12 @@ nav b {
 #root .outColumns small {
   color: #5c7088;
 }
-#root .toolGroup .transport {
-  flex-wrap: wrap;
-}
 #root .guideBottom {
   position: sticky;
   bottom: 0;
   background: white;
 }
 @media (max-width: 1200px) {
-  #root .toolGroup :is(button, label) {
-    font-size: 12px;
-    padding: 5px 7px;
-  }
-  #root .ribbonTitle {
-    min-width: 93px;
-    padding: 0 8px 0 0;
-  }
   #root .storyBar strong {
     display: none;
   }
@@ -645,12 +581,6 @@ nav b {
   #root main {
     grid-template-rows: minmax(0, 1fr) 44px;
   }
-  #root .ribbon {
-    min-height: 44px;
-    padding: 4px 8px;
-  }
-  #root .toolGroup small,
-  .ribbonTitle strong,
   nav small {
     display: none;
   }
@@ -716,17 +646,6 @@ nav b {
     height: auto;
     margin-bottom: 6px;
   }
-  #root .ribbonTitle {
-    display: none;
-  }
-  #root .commands {
-    max-height: 88px;
-    overflow: auto;
-    gap: 3px;
-  }
-  #root .toolGroup {
-    padding: 0 3px;
-  }
   #root .workflowBar button,
   #root .workflowBar .advance {
     min-width: 0;
@@ -780,14 +699,6 @@ nav b {
   padding: 6px;
 }
 @media (max-width: 1340px) {
-  #root .commands .tlControls button {
-    padding: 5px 6px;
-    font-size: 12px;
-  }
-  #root .commands .tlControls output {
-    margin: 0 3px;
-    font-size: 12px;
-  }
   #root .photoTools :is(select, button) {
     padding: 5px 3px;
   }
@@ -896,6 +807,54 @@ nav b {
   font-size: 12px;
   color: #55718e;
   margin-bottom: 12px;
+}
+#root .clickableMark {
+  cursor: pointer;
+}
+#root .markLegend {
+  border: 1px solid #cddaf0;
+  background: #f6f9ff;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 6px 0 8px;
+  font-size: 12px;
+  color: #294162;
+}
+#root .markLegend .row {
+  margin-bottom: 6px;
+}
+#root .markLegend .row button {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+#root .markLegend ul {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+#root .markLegend li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 5px;
+}
+#root .markLegend li.picked {
+  background: #e6f0ff;
+}
+#root .markLegend .legendSample {
+  min-width: 56px;
+  font-weight: 700;
+  flex: none;
+}
+#root .markLegend .legendSample mark {
+  background: linear-gradient(transparent 65%, #ffde8e 65%);
+  color: inherit;
+}
+#root .markLegend small {
+  color: #58708f;
 }
 #root .syncSuggest {
   border: 1px solid #c9d6e8;

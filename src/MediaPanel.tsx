@@ -1,3 +1,6 @@
+import { asData, inspect } from "./mediaFile";
+import { ChatPin, MusicJobButton, MusicPicker } from "./MusicPicker";
+import { AIContext } from "./AssistPanel";
 import { direction } from "./art.ts";
 import { accent, withAccent } from "./media.ts";
 import { Ribbon } from "./Ribbon";
@@ -22,6 +25,8 @@ import { clock, type Project } from "./model";
 import { VariantPicker } from "./VariantPicker";
 import { FullVideoPanel } from "./FullVideoPanel";
 import { savedMediaAI, saveMediaAI } from "./AssistPanel";
+import { copyText } from "./clipboard";
+import { notify } from "./notice";
 
 type Props = {
   p: Project;
@@ -37,55 +42,6 @@ const states = {
   ready: "등록됨",
   review: "재검토",
 };
-const asData = (file: File) =>
-  new Promise<string>((resolve, reject) => {
-    const r = new FileReader();
-    r.onerror = () => reject(Error("파일 읽기 실패"));
-    r.onload = () => resolve(String(r.result));
-    r.readAsDataURL(file);
-  });
-async function inspect(data: string, kind: Kind) {
-  if (
-    !accept(kind)
-      .split(",")
-      .some((t) => data.startsWith("data:" + t + ";base64,"))
-  )
-    throw Error("지원하지 않는 파일입니다. " + accept(kind));
-  if (kind === "image") {
-    const img = new Image();
-    img.src = data;
-    await img.decode();
-    return { width: img.naturalWidth, height: img.naturalHeight, seconds: 0 };
-  }
-  return new Promise<{ width: number; height: number; seconds: number }>(
-    (resolve, reject) => {
-      const el = document.createElement(kind === "video" ? "video" : "audio");
-      const timer = setTimeout(() => bad(), 12000);
-      function bad() {
-        clearTimeout(timer);
-        reject(Error("재생할 수 없는 파일입니다. 형식과 코덱을 확인하세요."));
-      }
-      el.onloadedmetadata = () => {
-        clearTimeout(timer);
-        const vid = el as HTMLVideoElement;
-        if (
-          !Number.isFinite(el.duration) ||
-          el.duration <= 0 ||
-          (kind === "video" && !vid.videoWidth)
-        )
-          return bad();
-        resolve({
-          width: vid.videoWidth || 0,
-          height: vid.videoHeight || 0,
-          seconds: el.duration,
-        });
-      };
-      el.onerror = bad;
-      el.preload = "metadata";
-      el.src = data;
-    },
-  );
-}
 function Viewer({ a }: { a: Asset }) {
   return a.kind === "image" ? (
     <img src={a.data} alt={a.name} />
@@ -139,6 +95,7 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
     total = ms(t.seconds),
     m = t.media ?? freshMedia();
   const jobs = tasks(b, total, m);
+  const visuals = jobs.filter((q) => q.kind !== "music");
   const [target, pick] = useState(""),
     [msg, say] = useState(""),
     [busy, wait] = useState(false);
@@ -151,13 +108,14 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
   const [stop, setStop] = useState(false),
     stopping = useRef(false);
   const dialog = useRef<HTMLDialogElement>(null),
-    promptBox = useRef<HTMLTextAreaElement>(null);
-  const j = jobs.find((x) => x.key === target) ?? jobs[0];
+    promptBox = useRef<HTMLTextAreaElement>(null),
+    openMusic = useRef<(() => void) | null>(null);
+  const j = visuals.find((x) => x.key === target) ?? visuals[0];
   const a = selected(m, j.key),
     reference = j.ref ? selected(m, j.ref) : undefined;
   const phase = status(j, m, jobs),
-    done = jobs.filter((x) => status(x, m, jobs) === "ready").length;
-  const provider = j.kind === "image" ? imageAI : "gemini";
+    done = visuals.filter((x) => status(x, m, jobs) === "ready").length;
+  const provider = imageAI;
   function reset() {
     say("");
     setStop(false);
@@ -213,7 +171,7 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
     let lib = m,
       n = 0;
     try {
-      for (const q of batch ? jobs : [j]) {
+      for (const q of batch ? visuals : [j]) {
         const state = status(q, lib, jobs);
         if (batch && (state === "ready" || state === "review")) continue;
         if (state === "blocked") {
@@ -223,7 +181,7 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
         if (!q.prompt.trim()) throw Error("요청문이 비어 있습니다.");
         if (stopping.current) break;
         pick(q.key);
-        const id = q.kind === "image" ? imageAI : "gemini";
+        const id = imageAI;
         const ref = q.ref ? selected(lib, q.ref)?.data : undefined;
         say(
           q.label +
@@ -252,10 +210,11 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
           "개 파일을 등록했습니다. 각 결과를 미리보기로 확인하세요.",
       );
     } catch (e) {
-      say(
+      const text =
         String(e) +
-          " · 자동 재시도하지 않습니다. 해당 AI 대화와 다운로드 폴더를 확인하세요.",
-      );
+        " · 자동 재시도하지 않습니다. 해당 AI 대화와 다운로드 폴더를 확인하세요.";
+      say(text);
+      notify(text);
     } finally {
       working(false);
       setStop(false);
@@ -281,12 +240,13 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
     dialog.current?.close();
   }
   async function copy(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
+    if (await copyText(text)) {
       say("요청문을 복사했습니다.");
-    } catch {
+      notify("요청문을 클립보드에 복사했습니다.", { tone: "info" });
+    } else {
       promptBox.current?.select();
       say("복사가 차단되었습니다. 해당 요청문을 직접 선택해 복사하세요.");
+      notify("복사가 차단되었습니다. 텍스트를 직접 선택해 복사하세요.");
     }
   }
   function remove(x: Asset) {
@@ -298,94 +258,33 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
   function resetMedia() {
     if (
       !confirm(
-        "현재 미디어 선택과 편집 프롬프트를 초기화하고 처음부터 다시 제작할까요? 이미 생성된 파일은 보관함에 유지됩니다.",
+        "배경음악을 제외한 미디어 선택과 편집 프롬프트를 초기화하고 처음부터 다시 제작할까요? 이미 생성된 파일은 보관함에 유지됩니다.",
       )
     )
       return;
-    save({ ...m, chosen: {}, edits: {} });
+    save({
+      ...m,
+      chosen: m.chosen.BGM ? { BGM: m.chosen.BGM } : {},
+      edits: Object.fromEntries(
+        Object.entries(m.edits).filter(([key]) => key.startsWith('["music"')),
+      ),
+    });
     pick(jobs[0]?.key ?? "");
     say("미디어 제작 상태를 초기화했습니다. 처음부터 다시 생성할 수 있습니다.");
   }
   return (
     <div className="production">
-      <Ribbon label="대상 · 진행" disabled={busy}>
-        <select
-          aria-label="제작 테이크"
-          value={p.active}
-          onChange={(e) => selectTake(+e.target.value)}
-        >
-          {p.takes.map((v, i) => (
-            <option key={i} value={i}>
-              {v.name}
-            </option>
-          ))}
-        </select>
-        <span className="ribbonStat">
-          {done} / {jobs.length} 완료
-        </span>
-        <button onClick={board}>장면표</button>
-        <button onClick={() => dialog.current?.showModal()}>
-          보관함 {m.assets.length}
-        </button>
-        <button onClick={resetMedia}>처음부터 다시</button>
-        <button
-          onClick={() =>
-            download(
-              (p.title || "작품") + ".media.json",
-              new Blob(
-                [
-                  JSON.stringify(
-                    {
-                      format: "nuni.media.v1",
-                      ratio: b.ratio,
-                      durationMs: total,
-                      jobs: pack(jobs, m),
-                    },
-                    null,
-                    2,
-                  ),
-                ],
-                { type: "application/json" },
-              ),
-            )
-          }
-        >
-          작업표 저장 ↓
-        </button>
-      </Ribbon>
-      {window.nuniAI && (
-        <Ribbon label="일괄 제작" disabled={busy}>
-          <button
-            className="primary"
-            disabled={!jobs.some((q) => status(q, m, jobs) === "empty")}
-            onClick={() => generate(true)}
-          >
-            미등록 작업 순서대로 요청
-          </button>
-        </Ribbon>
-      )}
       <div className="jobMeter">
-        <span style={{ width: (done / jobs.length) * 100 + "%" }} />
+        <span style={{ width: (done / visuals.length) * 100 + "%" }} />
       </div>
       <div className="mediaNotice" role="status">
         {msg ||
           "이미지부터 제작하세요. 동영상은 해당 장면의 기준 이미지를 사용합니다."}
-        {busy && (
-          <button
-            disabled={stop}
-            onClick={() => {
-              stopping.current = true;
-              setStop(true);
-            }}
-          >
-            {stop ? "현재 작업 후 중지" : "후속 작업 중지"}
-          </button>
-        )}
       </div>
       <div className="mediaGrid">
         <fieldset disabled={busy} className="jobList">
           <h2>제작 순서</h2>
-          {jobs.map((q, i) => {
+          {visuals.map((q, i) => {
             const file = selected(m, q.key),
               s = status(q, m, jobs);
             return (
@@ -416,17 +315,11 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
               </button>
             );
           })}
-          <label>
-            <input
-              type="checkbox"
-              checked={m.includeMusic}
-              onChange={(e) => {
-                save({ ...m, includeMusic: e.target.checked });
-                reset();
-              }}
-            />{" "}
-            BGM 포함
-          </label>
+          <MusicJobButton
+            m={m}
+            total={total}
+            onClick={() => openMusic.current?.()}
+          />
         </fieldset>
         <fieldset disabled={busy} className="jobMain">
           <div className="row">
@@ -484,39 +377,6 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
               )}
             </div>
           )}
-          <div className="localActions">
-            {window.nuniAI && (
-              <button
-                className="primary"
-                disabled={phase === "blocked" || !j.prompt.trim()}
-                onClick={() => generate()}
-              >
-                {provider === "grok" ? "Grok" : "Gemini"}에 {labels[j.kind]}{" "}
-                요청
-              </button>
-            )}
-            <label
-              className={"actionBtn" + (phase === "blocked" ? " off" : "")}
-            >
-              {a ? "파일 교체" : "파일 가져오기"}
-              <input
-                hidden
-                disabled={phase === "blocked"}
-                type="file"
-                accept={accept(j.kind)}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = "";
-                  if (f) add(f);
-                }}
-              />
-            </label>
-            {m.assets.length > 0 && (
-              <button onClick={() => dialog.current?.showModal()}>
-                보관함에서 선택
-              </button>
-            )}
-          </div>
           <div className="row">
             <b>생성 요청문</b>
             <div className="inlineBtns">
@@ -552,66 +412,181 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
             </p>
           )}
         </fieldset>
-        <fieldset disabled={busy} className="artDirection">
-          <h2>공통 화풍</h2>
-          <p>
-            {direction(b.style, b.art) || "장면표에 설정한 화풍이 없습니다."}
-          </p>
-          <div className="presets">
-            {!b.art &&
-              styles(b).map((v, i) => (
-                <button
-                  key={v.name}
-                  title={v.desc}
-                  className={accent(b, m) === v.desc ? "active" : ""}
-                  onClick={() => save(withAccent(b, m, v.desc))}
-                >
-                  {!i && v.score ? "추천 · " : ""}
-                  {v.name}
-                </button>
-              ))}
+        <div className="mediaActions">
+          <div className="stopQueue">
+            {" "}
+            {busy && (
+              <button
+                disabled={stop}
+                onClick={() => {
+                  stopping.current = true;
+                  setStop(true);
+                }}
+              >
+                {stop ? "현재 작업 후 중지" : "후속 작업 중지"}
+              </button>
+            )}
           </div>
-          <textarea
-            aria-label="추가 화풍"
-            value={accent(b, m)}
-            placeholder="색감, 질감, 인물 특징 등"
-            onChange={(e) => save(withAccent(b, m, e.target.value))}
+          <AIContext provider={provider} locked={busy} />
+          <fieldset disabled={busy}>
+            <h2>{j.label}</h2>
+            <div className="localActions">
+              {window.nuniAI && (
+                <button
+                  className="primary"
+                  disabled={phase === "blocked" || !j.prompt.trim()}
+                  onClick={() => generate()}
+                >
+                  {provider === "grok" ? "Grok" : "Gemini"}에 {labels[j.kind]}{" "}
+                  요청
+                </button>
+              )}
+              <label
+                className={"actionBtn" + (phase === "blocked" ? " off" : "")}
+              >
+                {a ? "파일 교체" : "파일 가져오기"}
+                <input
+                  hidden
+                  disabled={phase === "blocked"}
+                  type="file"
+                  accept={accept(j.kind)}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (f) add(f);
+                  }}
+                />
+              </label>
+              {m.assets.length > 0 && (
+                <button onClick={() => dialog.current?.showModal()}>
+                  보관함에서 선택
+                </button>
+              )}
+            </div>
+            <h2>이미지 · 동영상 AI</h2>
+            <select
+              aria-label="이미지 및 동영상 AI"
+              value={imageAI}
+              onChange={(e) => {
+                const v = e.target.value as "gemini" | "grok";
+                setImageAI(v);
+                saveMediaAI(v);
+              }}
+            >
+              <option value="gemini">Gemini</option>
+              <option value="grok">Grok</option>
+            </select>
+            <p>
+              이미지와 동영상은 선택한 AI에서 이어 만듭니다. 동영상에는 해당
+              장면의 기준 이미지를 첨부합니다.
+            </p>
+          </fieldset>
+          <ChatPin busy={busy} />
+          <MusicPicker
+            m={m}
+            b={b}
+            total={total}
+            save={save}
+            busy={busy}
+            working={working}
+            openRef={openMusic}
           />
-          <hr />
-          <h2>생성 서비스</h2>
-          <select
-            aria-label="이미지 AI"
-            value={imageAI}
-            onChange={(e) => {
-              const v = e.target.value as "gemini" | "grok";
-              setImageAI(v);
-              saveMediaAI(v);
-            }}
-          >
-            <option value="gemini">이미지 · Gemini</option>
-            <option value="grok">이미지 · Grok</option>
-          </select>
-          <p>
-            동영상과 BGM은 Gemini에서 요청합니다. 동영상에는 기준 이미지가
-            첨부됩니다.
-          </p>
-          {m.includeMusic && (
-            <>
-              <h2>BGM 방향</h2>
-              <textarea
-                aria-label="BGM 방향"
-                value={m.music}
-                onChange={(e) => save({ ...m, music: e.target.value })}
-              />
-            </>
+          <Ribbon label="대상 · 진행" disabled={busy}>
+            <select
+              aria-label="제작 테이크"
+              value={p.active}
+              onChange={(e) => selectTake(+e.target.value)}
+            >
+              {p.takes.map((v, i) => (
+                <option key={i} value={i}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
+            <span className="ribbonStat">
+              {done} / {visuals.length} 완료
+            </span>
+            <button onClick={board}>장면표</button>
+            <button onClick={() => dialog.current?.showModal()}>
+              보관함 {m.assets.length}
+            </button>
+            <button onClick={resetMedia}>처음부터 다시</button>
+            <button
+              onClick={() =>
+                download(
+                  (p.title || "작품") + ".media.json",
+                  new Blob(
+                    [
+                      JSON.stringify(
+                        {
+                          format: "nuni.media.v1",
+                          ratio: b.ratio,
+                          durationMs: total,
+                          jobs: pack(jobs, m),
+                        },
+                        null,
+                        2,
+                      ),
+                    ],
+                    { type: "application/json" },
+                  ),
+                )
+              }
+            >
+              작업표 저장 ↓
+            </button>
+          </Ribbon>
+          {window.nuniAI && (
+            <Ribbon label="일괄 제작" disabled={busy}>
+              <button
+                className="primary"
+                disabled={!visuals.some((q) => status(q, m, jobs) === "empty")}
+                onClick={() => generate(true)}
+              >
+                미등록 이미지·동영상 순서대로 요청
+              </button>
+            </Ribbon>
           )}
-          <p>
-            작품 백업에는 보관함의 원본 파일이 포함됩니다. 긴 영상은 저장 공간을
-            많이 사용합니다.
-          </p>
-        </fieldset>
+          <VariantPicker
+            b={b}
+            m={m}
+            save={save}
+            busy={busy}
+            working={working}
+          />
+          <fieldset disabled={busy} className="artDirection">
+            <h2>공통 화풍</h2>
+            <p>
+              {direction(b.style, b.art) || "장면표에 설정한 화풍이 없습니다."}
+            </p>
+            <div className="presets">
+              {!b.art &&
+                styles(b).map((v, i) => (
+                  <button
+                    key={v.name}
+                    title={v.desc}
+                    className={accent(b, m) === v.desc ? "active" : ""}
+                    onClick={() => save(withAccent(b, m, v.desc))}
+                  >
+                    {!i && v.score ? "추천 · " : ""}
+                    {v.name}
+                  </button>
+                ))}
+            </div>
+            <textarea
+              aria-label="추가 화풍"
+              value={accent(b, m)}
+              placeholder="색감, 질감, 인물 특징 등"
+              onChange={(e) => save(withAccent(b, m, e.target.value))}
+            />
+            <hr />
+            <p>
+              작품 백업에는 보관함의 원본 파일이 포함됩니다. 긴 영상은 저장
+              공간을 많이 사용합니다.
+            </p>
+          </fieldset>
+        </div>
       </div>
-      <VariantPicker b={b} m={m} save={save} busy={busy} working={working} />
       <dialog ref={dialog} className="sync mediaArchive">
         <div className="row">
           <h2>파일 보관함</h2>
