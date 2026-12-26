@@ -105,6 +105,19 @@ export function Workshop({ start }: { start: (s: Session) => void }) {
         <small>v2 · 0.23.0</small>
         <AISettings locked={busy} />
         <div className="spacer">작품 관리</div>
+        {window.nuniFolder && (
+          <button
+            disabled={busy}
+            onClick={() =>
+              void perform(async () => {
+                const res = await window.nuniFolder!.open();
+                if (res) start(session(validate(res.project as any)));
+              })
+            }
+          >
+            작품 폴더 열기
+          </button>
+        )}
         <label>
           백업 열기
           <input

@@ -31,11 +31,12 @@ export async function copyText(text: string): Promise<boolean> {
     ta.style.position = "fixed";
     ta.style.top = "-9999px";
     ta.style.opacity = "0";
-    document.body.appendChild(ta);
+    const host = document.querySelector("dialog[open]") || document.body;
+    host.appendChild(ta);
     ta.focus();
     ta.select();
     const ok = document.execCommand("copy");
-    document.body.removeChild(ta);
+    ta.remove();
     return !!ok;
   } catch {
     return false;

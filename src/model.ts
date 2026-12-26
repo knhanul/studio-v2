@@ -8,6 +8,8 @@ export type Cue = {
   text: string;
   start: number | null;
   end: number | null;
+  /** Optional display style preset ID (undefined / "body" = default body style). */
+  style?: string;
 };
 export type Take = {
   art?: Art;
@@ -129,12 +131,14 @@ export function validate(p: Project) {
             t.previous.every(
               (c) =>
                 str(c.text) &&
+                (c.style === undefined || str(c.style)) &&
                 [c.start, c.end].every((x) => x === null || Number.isFinite(x)),
             ))) &&
         Array.isArray(t.cues) &&
         t.cues.every(
           (c) =>
             str(c.text) &&
+            (c.style === undefined || str(c.style)) &&
             [c.start, c.end].every((x) => x === null || Number.isFinite(x)),
         ),
     )

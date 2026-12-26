@@ -1,5 +1,10 @@
 import { validSound, type Sound } from "./sound.ts";
-import { validLettering, type Lettering } from "./lettering.ts";
+import {
+  validLettering,
+  validCaptionStyle,
+  type Lettering,
+  type CaptionStyle,
+} from "./lettering.ts";
 import { validWeather, type Weather } from "./weather.ts";
 import { type Transitions, validTransitions } from "./transitions.ts";
 import { sid, type Board } from "./board.ts";
@@ -25,6 +30,7 @@ export type Cut = Effect & {
 export type Mix = {
   sound?: Sound;
   lettering?: Lettering;
+  captionStyles?: CaptionStyle[];
   weather?: Record<string, Weather>;
   transitions?: Transitions;
   volume: number;
@@ -55,6 +61,10 @@ export function validateMix(m: Mix) {
     !m ||
     (m.sound !== undefined && !validSound(m.sound)) ||
     (m.lettering !== undefined && !validLettering(m.lettering)) ||
+    (m.captionStyles !== undefined &&
+      (!Array.isArray(m.captionStyles) ||
+        m.captionStyles.length > 30 ||
+        !m.captionStyles.every(validCaptionStyle))) ||
     (m.weather !== undefined && !validWeather(m.weather)) ||
     (m.transitions !== undefined && !validTransitions(m.transitions)) ||
     !range(m.volume, 0, 100) ||

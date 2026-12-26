@@ -9,6 +9,11 @@ contextBridge.exposeInMainWorld("nuniClipboard", {
 contextBridge.exposeInMainWorld("nuniDialog", {
   confirm: (message) => ipcRenderer.sendSync("nuni:confirm", String(message ?? "")),
 });
+contextBridge.exposeInMainWorld("nuniFolder", {
+  save: (project, folderName) =>
+    ipcRenderer.invoke("nuni:save-folder", project, folderName),
+  open: () => ipcRenderer.invoke("nuni:open-folder"),
+});
 let channel = "";
 contextBridge.exposeInMainWorld("nuniAI", {
   setChannel: (key) => { if (/^[a-f0-9-]{36}$/.test(key)) channel = key; },

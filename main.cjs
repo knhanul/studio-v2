@@ -192,6 +192,51 @@ ipcMain.handle("nuni:copy", (e, text) => {
   require("electron").clipboard.writeText(text);
   return true;
 });
+ipcMain.handle("nuni:save-folder", async (e, project, folderName) => {
+  if (!sameWindow(e) || !project || typeof project !== "object")
+    throw Error("저장할 작품 정보를 확인하세요.");
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const { canceled, filePaths } = await require("electron").dialog.showOpenDialog(
+    win,
+    {
+      title: "작품 폴더를 저장할 상위 폴더 선택",
+      buttonLabel: "이 위치에 작품 폴더 생성",
+      properties: ["openDirectory", "createDirectory"],
+    },
+  );
+  if (canceled || !filePaths?.length) return null;
+  const mod = await import(
+    pathToFileURL(path.join(__dirname, "engine", "projectFolder.mjs")).href
+  );
+  const res = await mod.saveProjectFolder(project, filePaths[0], folderName);
+  if (win && !win.isDestroyed()) {
+    win.focus();
+    win.webContents.focus();
+  }
+  return res;
+});
+ipcMain.handle("nuni:open-folder", async (e) => {
+  if (!sameWindow(e)) throw Error("창을 확인하세요.");
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const { canceled, filePaths } = await require("electron").dialog.showOpenDialog(
+    win,
+    {
+      title: "불러올 작품 폴더 선택 (project.nuni.json 포함)",
+      buttonLabel: "작품 폴더 열기",
+      properties: ["openDirectory"],
+    },
+  );
+  if (canceled || !filePaths?.length) return null;
+  const mod = await import(
+    pathToFileURL(path.join(__dirname, "engine", "projectFolder.mjs")).href
+  );
+  const res = await mod.loadProjectFolder(filePaths[0]);
+  if (win && !win.isDestroyed()) {
+    win.focus();
+    win.webContents.focus();
+  }
+  return res;
+});
 ipcMain.on("nuni:confirm", (e, message) => {
   if (!sameWindow(e)) {
     e.returnValue = false;

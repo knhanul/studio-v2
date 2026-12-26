@@ -7,7 +7,12 @@ import {
   faces,
   motions,
   frameStyle,
+  defaultCaptionStyles,
+  resolveCaptionStyles,
+  resolveCueLook,
   type Lettering,
+  type CaptionStyle,
+  type CaptionPosition,
 } from "./lettering.ts";
 import { Sample } from "./WeatherPanel";
 import "./letters.css";
@@ -24,16 +29,18 @@ export function Caption({
 }) {
   if (mix.position === "off" || cue.start === null || cue.end === null)
     return null;
-  const v = mix.lettering;
+  const look = resolveCueLook(mix, cue.style);
+  if (look.position === "off") return null;
+  const v = look.lettering;
   const f =
     v && frameStyle(v, (cue.end - cue.start) * 1000, time - cue.start * 1000);
   const shift = (v?.shadow ?? 0) / 100 + "em";
   return (
     <div
-      className={"tlText " + mix.position}
+      className={"tlText " + look.position}
       style={{
-        color: mix.color,
-        fontSize: mix.size + "cqmin",
+        color: look.color,
+        fontSize: look.size + "cqmin",
         ...(v && f
           ? {
               fontFamily:
@@ -43,25 +50,25 @@ export function Caption({
               fontWeight: v.bold ? 700 : 400,
               lineHeight: 1.35,
               textShadow: v.shadow ? shift + " " + shift + " 0 #000a" : "none",
-              WebkitTextStroke: mix.box ? "0" : v.outline * 0.02 + "em #000a",
+              WebkitTextStroke: look.box ? "0" : v.outline * 0.02 + "em #000a",
               paintOrder: "stroke fill",
               opacity: f.opacity,
               filter: f.blur ? "blur(" + f.blur + "em)" : "none",
               transform:
-                (mix.position === "center" ? "translateY(-50%) " : "") +
+                (look.position === "center" ? "translateY(-50%) " : "") +
                 "scale(" +
                 f.scale +
                 ")",
-              ...(mix.position === "center"
+              ...(look.position === "center"
                 ? {}
-                : { [mix.position]: v.margin + "%" }),
+                : { [look.position]: v.margin + "%" }),
             }
           : {}),
       }}
     >
       <span
         style={{
-          background: mix.box ? "#000a" : "transparent",
+          background: look.box ? "#000a" : "transparent",
           whiteSpace: "pre-line",
         }}
       >
@@ -77,6 +84,7 @@ export function CaptionDesign({
   t,
   pause,
   apply,
+  onCueStyle,
 }: {
   mix: Mix;
   rows: ReturnType<typeof sequence>;
@@ -84,17 +92,57 @@ export function CaptionDesign({
   t: Take;
   pause: () => void;
   apply: (m: Mix) => void;
+  onCueStyle?: (cueIndex: number, styleId: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft, set] = useState<Mix | null>(null),
-    [at, select] = useState(0);
+    [at, select] = useState(0),
+    [activeStyle, setActiveStyle] = useState<string>("body");
   const v = draft?.lettering ?? standard,
     row = rows[at] ?? rows[0];
+  const styleList = resolveCaptionStyles(draft?.captionStyles);
+  const pickedStyle =
+    activeStyle === "body"
+      ? null
+      : (styleList.find((s) => s.id === activeStyle) ?? null);
   function edit(x: Partial<Mix>) {
     if (draft) set({ ...draft, ...x });
   }
   function update(x: Partial<Lettering>) {
     edit({ lettering: { ...v, ...x } });
+  }
+  function updateStyle(id: string, delta: Partial<CaptionStyle>) {
+    if (!draft) return;
+    const next = styleList.map((s) => (s.id === id ? { ...s, ...delta } : s));
+    edit({ captionStyles: next });
+  }
+  function addStyle() {
+    if (!draft || styleList.length >= 30) return;
+    const id = "custom-" + Math.random().toString(36).slice(2, 7);
+    const created: CaptionStyle = {
+      id,
+      name: "새 스타일 " + (styleList.length + 1),
+      position: "center",
+      scale: 1.15,
+      color: "#ffffff",
+      box: false,
+      face: v.face,
+      bold: true,
+      outline: v.outline,
+      shadow: v.shadow,
+      margin: v.margin,
+      enter: "fade",
+      exit: "fade",
+      duration: 450,
+    };
+    edit({ captionStyles: [...styleList, created] });
+    setActiveStyle(id);
+  }
+  function removeStyle(id: string) {
+    if (!draft) return;
+    const next = styleList.filter((s) => s.id !== id);
+    edit({ captionStyles: next.length ? next : defaultCaptionStyles() });
+    setActiveStyle("body");
   }
   function close() {
     dialog.current?.close();
@@ -110,7 +158,12 @@ export function CaptionDesign({
         onClick={() => {
           pause();
           select(index);
-          set({ ...mix, lettering: mix.lettering ?? standard });
+          setActiveStyle("body");
+          set({
+            ...mix,
+            lettering: mix.lettering ?? standard,
+            captionStyles: resolveCaptionStyles(mix.captionStyles),
+          });
           dialog.current!.showModal();
         }}
       >
@@ -143,7 +196,7 @@ export function CaptionDesign({
                     ))}
                   </select>
                   <Sample
-                    key={row.key}
+                    key={row.key + ":" + activeStyle}
                     row={row}
                     index={at}
                     ratio={t.board!.ratio}
@@ -152,183 +205,472 @@ export function CaptionDesign({
                       const cue = valid.find(
                         (c) => c.start! * 1000 <= ms && ms < c.end! * 1000,
                       );
+                      if (pickedStyle) {
+                        const sampleCue = cue
+                          ? { ...cue, style: pickedStyle.id }
+                          : {
+                              text: pickedStyle.name + " 미리보기",
+                              start: row.start / 1000,
+                              end: row.end / 1000,
+                              style: pickedStyle.id,
+                            };
+                        return (
+                          <Caption cue={sampleCue} mix={draft} time={ms} />
+                        );
+                      }
                       return cue && <Caption cue={cue} mix={draft} time={ms} />;
                     }}
                   />
                   <small>
                     {draft.position === "off"
                       ? "자막 숨김이 선택되었습니다. 위치를 변경하면 다시 표시됩니다."
-                      : "현재 장면을 무음으로 반복합니다. 자막이 없는 구간에서는 글자가 보이지 않습니다."}
+                      : pickedStyle
+                        ? `현재 ‘${pickedStyle.name}’ 스타일 미리보기 중입니다.`
+                        : "현재 장면을 무음으로 반복합니다. 자막이 없는 구간에서는 글자가 보이지 않습니다."}
                   </small>
+                  {onCueStyle && (
+                    <details className="cueStyleAssign">
+                      <summary>자막별 표시 스타일 지정 ({t.cues.length}행)</summary>
+                      <div className="cueStyleList">
+                        {t.cues.map((c, idx) => (
+                          <div className="cueStyleRow" key={idx}>
+                            <span>
+                              {idx + 1}. {c.text.trim() || "(빈 줄)"}
+                            </span>
+                            <select
+                              aria-label={`${idx + 1}행 표시 스타일`}
+                              value={c.style ?? ""}
+                              onChange={(e) => onCueStyle(idx, e.target.value)}
+                            >
+                              <option value="">본문 (기본)</option>
+                              {styleList.map((st) => (
+                                <option key={st.id} value={st.id}>
+                                  {st.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
                 </div>
                 <div className="typeTools">
-                  <strong>추천 스타일</strong>
+                  <strong>편집할 표시 스타일</strong>
                   <div className="typeLooks">
-                    {Object.entries(looks).map(([k, l]) => (
+                    <button
+                      type="button"
+                      className={activeStyle === "body" ? "primary" : ""}
+                      onClick={() => setActiveStyle("body")}
+                    >
+                      본문 (기본)
+                    </button>
+                    {styleList.map((st) => (
                       <button
-                        key={k}
-                        onClick={() =>
-                          edit({
-                            ...l,
-                            position:
-                              draft.position === "off"
-                                ? "bottom"
-                                : draft.position,
-                          })
-                        }
+                        type="button"
+                        key={st.id}
+                        className={activeStyle === st.id ? "primary" : ""}
+                        onClick={() => setActiveStyle(st.id)}
                       >
-                        {k}
+                        {st.name}
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      disabled={styleList.length >= 30}
+                      onClick={addStyle}
+                    >
+                      ＋ 새 스타일
+                    </button>
                   </div>
-                  <div className="typeGrid">
-                    <label>
-                      글꼴
-                      <select
-                        value={v.face}
-                        onChange={(e) =>
-                          update({ face: e.target.value as Lettering["face"] })
-                        }
-                      >
-                        {Object.entries(faces).map(([k, label]) => (
-                          <option key={k} value={k}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      위치
-                      <select
-                        aria-label="위치"
-                        value={draft.position}
-                        onChange={(e) =>
-                          edit({ position: e.target.value as Mix["position"] })
-                        }
-                      >
-                        {Object.entries(positions).map(([k, label]) => (
-                          <option key={k} value={k}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                  <div className="typeChecks">
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={v.bold}
-                        onChange={(e) => update({ bold: e.target.checked })}
-                      />
-                      굵게
-                    </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={draft.box}
-                        onChange={(e) => edit({ box: e.target.checked })}
-                      />
-                      검정 배경
-                    </label>
-                    <label>
-                      글자색
-                      <input
-                        type="color"
-                        value={draft.color}
-                        onChange={(e) => edit({ color: e.target.value })}
-                      />
-                    </label>
-                  </div>
-                  {(
-                    [
-                      ["size", "글자 크기", 3, 9, 0.25],
-                      ["margin", "상하 여백", 3, 30, 1],
-                      ["outline", "외곽선", 0, 10, 1],
-                      ["shadow", "그림자", 0, 12, 1],
-                    ] as const
-                  ).map(([key, label, min, max, step]) => {
-                    const value = key === "size" ? draft.size : v[key],
-                      disabled =
-                        (key === "margin" && draft.position === "center") ||
-                        (key === "outline" && draft.box);
-                    return (
-                      <label key={key}>
-                        {label}
+                  {pickedStyle ? (
+                    <>
+                      <div className="row" style={{ gap: 6 }}>
+                        <label style={{ flex: 1 }}>
+                          스타일 이름
+                          <input
+                            type="text"
+                            maxLength={40}
+                            value={pickedStyle.name}
+                            onChange={(e) =>
+                              updateStyle(pickedStyle.id, {
+                                name: e.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                        {styleList.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (
+                                confirm(
+                                  `‘${pickedStyle.name}’ 스타일을 삭제할까요? 이 스타일을 쓰던 자막은 본문(기본)으로 표시됩니다.`,
+                                )
+                              )
+                                removeStyle(pickedStyle.id);
+                            }}
+                          >
+                            삭제
+                          </button>
+                        )}
+                      </div>
+                      <div className="typeGrid">
+                        <label>
+                          글꼴
+                          <select
+                            value={pickedStyle.face}
+                            onChange={(e) =>
+                              updateStyle(pickedStyle.id, {
+                                face: e.target.value as Lettering["face"],
+                              })
+                            }
+                          >
+                            {Object.entries(faces).map(([k, label]) => (
+                              <option key={k} value={k}>
+                                {label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          위치
+                          <select
+                            aria-label="스타일 위치"
+                            value={pickedStyle.position}
+                            onChange={(e) =>
+                              updateStyle(pickedStyle.id, {
+                                position: e.target.value as CaptionPosition,
+                              })
+                            }
+                          >
+                            {(["top", "center", "bottom"] as const).map((k) => (
+                              <option key={k} value={k}>
+                                {positions[k]}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                      <div className="typeChecks">
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={pickedStyle.bold}
+                            onChange={(e) =>
+                              updateStyle(pickedStyle.id, {
+                                bold: e.target.checked,
+                              })
+                            }
+                          />
+                          굵게
+                        </label>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={pickedStyle.box}
+                            onChange={(e) =>
+                              updateStyle(pickedStyle.id, {
+                                box: e.target.checked,
+                              })
+                            }
+                          />
+                          검정 배경
+                        </label>
+                        <label>
+                          글자색
+                          <input
+                            type="color"
+                            value={pickedStyle.color}
+                            onChange={(e) =>
+                              updateStyle(pickedStyle.id, {
+                                color: e.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                      </div>
+                      <label>
+                        크기 배율 (본문 대비)
                         <input
-                          aria-label={label}
+                          aria-label="크기 배율"
                           type="range"
-                          min={min}
-                          max={max}
-                          step={step}
-                          disabled={disabled}
-                          value={value}
+                          min={0.6}
+                          max={2}
+                          step={0.05}
+                          value={pickedStyle.scale}
                           onChange={(e) =>
-                            key === "size"
-                              ? edit({ size: +e.target.value })
-                              : update({ [key]: +e.target.value })
+                            updateStyle(pickedStyle.id, {
+                              scale: +e.target.value,
+                            })
                           }
                         />
-                        <output>{disabled ? "—" : value + "%"}</output>
+                        <output>{Math.round(pickedStyle.scale * 100)}%</output>
                       </label>
-                    );
-                  })}
-                  <strong>애니메이션</strong>
-                  <div className="typeGrid">
-                    {(["enter", "exit"] as const).map((k) => (
-                      <label key={k}>
-                        {k === "enter" ? "등장" : "퇴장"}
-                        <select
-                          value={v[k]}
-                          onChange={(e) => update({ [k]: e.target.value })}
-                        >
-                          {Object.entries(motions).map(([id, label]) => (
-                            <option key={id} value={id}>
-                              {label}
-                            </option>
-                          ))}
-                        </select>
+                      {(
+                        [
+                          ["margin", "상하 여백", 3, 30, 1],
+                          ["outline", "외곽선", 0, 10, 1],
+                          ["shadow", "그림자", 0, 12, 1],
+                        ] as const
+                      ).map(([key, label, min, max, step]) => {
+                        const value = pickedStyle[key],
+                          disabled =
+                            (key === "margin" &&
+                              pickedStyle.position === "center") ||
+                            (key === "outline" && pickedStyle.box);
+                        return (
+                          <label key={key}>
+                            {label}
+                            <input
+                              aria-label={label}
+                              type="range"
+                              min={min}
+                              max={max}
+                              step={step}
+                              disabled={disabled}
+                              value={value}
+                              onChange={(e) =>
+                                updateStyle(pickedStyle.id, {
+                                  [key]: +e.target.value,
+                                })
+                              }
+                            />
+                            <output>{disabled ? "—" : value + "%"}</output>
+                          </label>
+                        );
+                      })}
+                      <strong>애니메이션</strong>
+                      <div className="typeGrid">
+                        {(["enter", "exit"] as const).map((k) => (
+                          <label key={k}>
+                            {k === "enter" ? "등장" : "퇴장"}
+                            <select
+                              value={pickedStyle[k]}
+                              onChange={(e) =>
+                                updateStyle(pickedStyle.id, {
+                                  [k]: e.target.value as Lettering["enter"],
+                                })
+                              }
+                            >
+                              {Object.entries(motions).map(([id, label]) => (
+                                <option key={id} value={id}>
+                                  {label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        ))}
+                      </div>
+                      <label>
+                        효과 시간
+                        <input
+                          aria-label="효과 시간"
+                          type="range"
+                          min="50"
+                          max="1500"
+                          step="10"
+                          disabled={
+                            pickedStyle.enter === "none" &&
+                            pickedStyle.exit === "none"
+                          }
+                          value={pickedStyle.duration}
+                          onChange={(e) =>
+                            updateStyle(pickedStyle.id, {
+                              duration: +e.target.value,
+                            })
+                          }
+                        />
+                        <output>
+                          {(pickedStyle.duration / 1000).toFixed(2)}초
+                        </output>
                       </label>
-                    ))}
-                  </div>
-                  <label>
-                    효과 시간
-                    <input
-                      aria-label="효과 시간"
-                      type="range"
-                      min="50"
-                      max="1500"
-                      step="10"
-                      disabled={v.enter === "none" && v.exit === "none"}
-                      value={v.duration}
-                      onChange={(e) => update({ duration: +e.target.value })}
-                    />
-                    <output>{(v.duration / 1000).toFixed(2)}초</output>
-                  </label>
+                    </>
+                  ) : (
+                    <>
+                      <strong>추천 스타일 (본문)</strong>
+                      <div className="typeLooks">
+                        {Object.entries(looks).map(([k, l]) => (
+                          <button
+                            key={k}
+                            onClick={() =>
+                              edit({
+                                ...l,
+                                position:
+                                  draft.position === "off"
+                                    ? "bottom"
+                                    : draft.position,
+                              })
+                            }
+                          >
+                            {k}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="typeGrid">
+                        <label>
+                          글꼴
+                          <select
+                            value={v.face}
+                            onChange={(e) =>
+                              update({
+                                face: e.target.value as Lettering["face"],
+                              })
+                            }
+                          >
+                            {Object.entries(faces).map(([k, label]) => (
+                              <option key={k} value={k}>
+                                {label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          위치
+                          <select
+                            aria-label="위치"
+                            value={draft.position}
+                            onChange={(e) =>
+                              edit({
+                                position: e.target.value as Mix["position"],
+                              })
+                            }
+                          >
+                            {Object.entries(positions).map(([k, label]) => (
+                              <option key={k} value={k}>
+                                {label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                      <div className="typeChecks">
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={v.bold}
+                            onChange={(e) => update({ bold: e.target.checked })}
+                          />
+                          굵게
+                        </label>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={draft.box}
+                            onChange={(e) => edit({ box: e.target.checked })}
+                          />
+                          검정 배경
+                        </label>
+                        <label>
+                          글자색
+                          <input
+                            type="color"
+                            value={draft.color}
+                            onChange={(e) => edit({ color: e.target.value })}
+                          />
+                        </label>
+                      </div>
+                      {(
+                        [
+                          ["size", "글자 크기", 3, 9, 0.25],
+                          ["margin", "상하 여백", 3, 30, 1],
+                          ["outline", "외곽선", 0, 10, 1],
+                          ["shadow", "그림자", 0, 12, 1],
+                        ] as const
+                      ).map(([key, label, min, max, step]) => {
+                        const value = key === "size" ? draft.size : v[key],
+                          disabled =
+                            (key === "margin" && draft.position === "center") ||
+                            (key === "outline" && draft.box);
+                        return (
+                          <label key={key}>
+                            {label}
+                            <input
+                              aria-label={label}
+                              type="range"
+                              min={min}
+                              max={max}
+                              step={step}
+                              disabled={disabled}
+                              value={value}
+                              onChange={(e) =>
+                                key === "size"
+                                  ? edit({ size: +e.target.value })
+                                  : update({ [key]: +e.target.value })
+                              }
+                            />
+                            <output>{disabled ? "—" : value + "%"}</output>
+                          </label>
+                        );
+                      })}
+                      <strong>애니메이션</strong>
+                      <div className="typeGrid">
+                        {(["enter", "exit"] as const).map((k) => (
+                          <label key={k}>
+                            {k === "enter" ? "등장" : "퇴장"}
+                            <select
+                              value={v[k]}
+                              onChange={(e) => update({ [k]: e.target.value })}
+                            >
+                              {Object.entries(motions).map(([id, label]) => (
+                                <option key={id} value={id}>
+                                  {label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        ))}
+                      </div>
+                      <label>
+                        효과 시간
+                        <input
+                          aria-label="효과 시간"
+                          type="range"
+                          min="50"
+                          max="1500"
+                          step="10"
+                          disabled={v.enter === "none" && v.exit === "none"}
+                          value={v.duration}
+                          onChange={(e) =>
+                            update({ duration: +e.target.value })
+                          }
+                        />
+                        <output>{(v.duration / 1000).toFixed(2)}초</output>
+                      </label>
+                    </>
+                  )}
                 </div>
               </div>
               <div className="weatherFoot">
                 <button
-                  onClick={() =>
+                  onClick={() => {
                     edit({
                       size: 5,
                       position: "bottom",
                       color: "#ffffff",
                       box: true,
                       lettering: standard,
-                    })
-                  }
+                      captionStyles: defaultCaptionStyles(),
+                    });
+                    setActiveStyle("body");
+                  }}
                 >
                   기본값 복원
                 </button>
                 <small>
-                  선택한 녹음의 전체 자막에 적용합니다. 짧은 자막은 효과 시간이
-                  자동으로 줄어듭니다.
+                  자막별 스타일은 05 자막 맞추기나 왼쪽 목록에서 각 행마다
+                  지정할 수 있습니다.
                 </small>
                 <button
                   className="primary"
                   onClick={() => {
-                    apply(draft);
+                    const cleaned = (
+                      draft.captionStyles ?? defaultCaptionStyles()
+                    ).map((s, idx) => ({
+                      ...s,
+                      name: s.name.trim() || `스타일 ${idx + 1}`,
+                    }));
+                    apply({ ...draft, captionStyles: cleaned });
                     close();
                   }}
                 >

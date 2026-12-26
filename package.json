@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc --noEmit && vite build --base ./ && node bundle.mjs && node ai/build.mjs",
     "dev": "vite",
-    "start": "npm run build && electron .",
+    "start": "npm run build && node -e \"delete process.env.ELECTRON_RUN_AS_NODE; require('child_process').spawn(require('electron'), ['.'], { stdio: 'inherit' }).on('exit', c => process.exit(c ?? 0))\"",
     "dist:win": "npm run build && electron-builder --win nsis",
     "test": "node --experimental-strip-types --test tests/*.mjs"
   },

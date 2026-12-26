@@ -101,6 +101,17 @@ export function MusicPicker({
       openRef.current = null;
     };
   }, [openRef]);
+  async function copyPrompt(extraHint = "") {
+    if (await copyText(job.prompt)) {
+      const text =
+        extraHint ||
+        "배경음악 요청문을 클립보드에 복사했습니다. Suno·Udio·Gemini 등에 붙여넣어 음악을 제작한 뒤 파일을 가져오세요.";
+      say(text);
+      notify("배경음악 요청문을 클립보드에 복사했습니다.", { tone: "info" });
+    } else {
+      say("복사가 차단되었습니다. 아래 '음악 요청문 검토 및 수정'에서 직접 복사하세요.");
+    }
+  }
   async function add(file?: File) {
     if (busy || (!file && (!window.nuniAI || mode !== "gemini"))) return;
     working(true);
@@ -234,7 +245,7 @@ export function MusicPicker({
                   say("");
                 }}
               >
-                Gemini 음악 생성
+                Gemini 자동 요청
               </button>
             )}
             <button
@@ -244,10 +255,10 @@ export function MusicPicker({
               className={mode === "manual" ? "active" : ""}
               onClick={() => {
                 choose("manual");
-                say("");
+                void copyPrompt();
               }}
             >
-              다른 AI 요청문 복사
+              다른 AI (복사 후 가져오기)
             </button>
             <button
               type="button"
@@ -259,7 +270,7 @@ export function MusicPicker({
                 say("");
               }}
             >
-              음악 파일 가져오기
+              내 음악 파일 가져오기
             </button>
           </div>
           {mode !== "file" && (
@@ -293,28 +304,27 @@ export function MusicPicker({
                 </button>
               </details>
               {mode === "gemini" ? (
-                <button
-                  className="primary"
-                  disabled={!job.prompt.trim()}
-                  onClick={() => add()}
-                >
-                  Gemini에 음악 요청
-                </button>
+                <div className="musicActionRow">
+                  <button
+                    className="primary"
+                    disabled={!job.prompt.trim()}
+                    onClick={() => add()}
+                  >
+                    Gemini에 음악 요청
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!job.prompt.trim()}
+                    onClick={() => void copyPrompt()}
+                  >
+                    요청문 복사
+                  </button>
+                </div>
               ) : (
                 <button
                   className="primary"
-                  onClick={async () => {
-                    if (await copyText(job.prompt)) {
-                      say(
-                        "요청문을 복사했습니다. Suno·Udio 등 외부 AI에서 음악을 제작한 뒤 아래에서 파일을 선택하세요.",
-                      );
-                      notify("배경음악 요청문을 클립보드에 복사했습니다.", {
-                        tone: "info",
-                      });
-                    } else {
-                      say("요청문 검토에서 내용을 직접 복사하세요.");
-                    }
-                  }}
+                  disabled={!job.prompt.trim()}
+                  onClick={() => void copyPrompt()}
                 >
                   음악 요청문 복사
                 </button>
@@ -339,7 +349,11 @@ export function MusicPicker({
             새 곡을 가져오거나 선택하면 바로 적용되며 배경음악 사용이 켜집니다.
           </small>
         </fieldset>
-        <p role="status">{msg}</p>
+        {msg && (
+          <p className="musicStatus" role="status">
+            {msg}
+          </p>
+        )}
       </dialog>
     </>
   );

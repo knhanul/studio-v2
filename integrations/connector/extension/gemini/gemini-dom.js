@@ -362,9 +362,9 @@
         chipName: '이미지'
       },
       music: {
-        menu: [/음악\s*만들기/, /음악\s*생성/, /create\s*music/i, /create\s*audio/i, /^\s*music\s*$/i],
-        chip: [/^(음악|music)$/i],
-        placeholder: [/음악을 설명/, /describe\s+(the\s+)?music/i, /describe\s+(an?\s+)?(song|audio)/i],
+        menu: [/음악\s*만들기/, /음악\s*생성/, /노래\s*만들기/, /오디오\s*만들기/, /lyria/i, /create\s*(an?\s*)?(music|song|audio)/i, /^\s*music\s*$/i],
+        chip: [/^(음악|노래|music|lyria)$/i],
+        placeholder: [/음악을 설명/, /노래를 설명/, /describe\s+(the\s+)?music/i, /describe\s+(an?\s+)?(song|audio)/i],
         selectName: '음악 만들기',
         chipName: '음악'
       }
@@ -1140,7 +1140,7 @@
       if (selected.ok && readActiveToolMode(fresh).mode === target) {
         return { ok: true, mode: target, newChat: selected.newChat };
       }
-      if (target === 'image') return { ok: true, mode: null, soft: true, toolModeReason: selected.reason };
+      if (target === 'image' || target === 'music') return { ok: true, mode: null, soft: true, toolModeReason: selected.reason };
       return toolSelectFail(target, selected.reason, selected.stats);
     }
 

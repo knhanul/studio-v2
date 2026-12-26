@@ -16,6 +16,7 @@ import {
   planPrompt,
   parsePlan,
   exportPlan,
+  splitLongVideos,
   type Board,
   type Pause,
   type Scene,
@@ -83,9 +84,18 @@ export function Storyboard({
   const prompt = useMemo(
     () =>
       key
-        ? planPrompt(c, pauses, direction(style, art), ratio, key, mode, pace)
+        ? planPrompt(
+            c,
+            pauses,
+            direction(style, art),
+            ratio,
+            key,
+            mode,
+            pace,
+            clipSeconds,
+          )
         : "",
-    [key, c, pauses, style, ratio, art, mode, pace],
+    [key, c, pauses, style, ratio, art, mode, pace, clipSeconds],
   );
   const attached = scene ? sceneCues(c, scene.startMs, end) : [];
   const current = c.captions.find((q) => q.startMs <= time && time < q.endMs);
@@ -172,18 +182,19 @@ export function Storyboard({
       )
     )
       return;
+    const prepared =
+      mode === "full-video"
+        ? list.map((s) => ({ ...s, kind: "video" as const }))
+        : splitLongVideos(list, total, clipSeconds, c);
     store({
-      scenes:
-        mode === "full-video"
-          ? list.map((s) => ({ ...s, kind: "video" as const }))
-          : list,
+      scenes: prepared,
       source,
       art,
       style,
       ratio,
       mode,
       pace,
-      clipSeconds: mode === "full-video" ? clipSeconds : undefined,
+      clipSeconds,
       signature: sig,
       confirmed: false,
     });
@@ -191,12 +202,16 @@ export function Storyboard({
     move(0);
     dialog.current?.close();
   }
+  const overLimitVideos = scenes.filter((s, i) => {
+    const dur = (scenes[i + 1]?.startMs ?? total) - s.startMs;
+    return s.kind === "video" && dur > clipSeconds * 1000 + 500;
+  }).length;
   // Start from a draft cut at the reading's pauses; AI and hand edits refine it.
   const drafted = useRef(!!b);
   useEffect(() => {
     if (drafted.current || loading || !total || b) return;
     drafted.current = true;
-    create(localPlan(c, pauses, mode), "로컬");
+    create(localPlan(c, pauses, mode, pace, clipSeconds), "로컬");
   }, [loading, total, b]);
   function shift(v: number) {
     if (
@@ -526,33 +541,34 @@ export function Storyboard({
                 <option value="normal">일반 템포 (10~15초)</option>
               </select>
             </label>
-            {mode === "full-video" && (
-              <label
-                style={{
-                  display: "flex",
-                  gap: 6,
-                  alignItems: "center",
-                  justifyContent: "space-between",
+            <label
+              style={{
+                display: "flex",
+                gap: 6,
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+              title="동영상 1회 생성 한계(Grok 10~15초 · Gemini 8초)에 맞춰 긴 동영상 장면을 자동 분할합니다."
+            >
+              <span>
+                {mode === "full-video" ? "클립 목표 길이" : "동영상 최대 길이"}
+              </span>
+              <select
+                aria-label="동영상 최대 길이"
+                value={clipSeconds}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setClipSeconds(v);
+                  if (b) store({ ...b, clipSeconds: v, confirmed: false });
                 }}
               >
-                <span>클립 목표 길이</span>
-                <select
-                  aria-label="클립 목표 길이"
-                  value={clipSeconds}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    setClipSeconds(v);
-                    if (b) store({ ...b, clipSeconds: v, confirmed: false });
-                  }}
-                >
-                  {[5, 6, 8, 10, 15].map((s) => (
-                    <option key={s} value={s}>
-                      {s}초
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
+                {[5, 6, 8, 10, 15].map((s) => (
+                  <option key={s} value={s}>
+                    {s}초
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
           <div className="draftTools">
             <h2>장면 구성</h2>
@@ -577,10 +593,28 @@ export function Storyboard({
             <button
               className="wide"
               disabled={loading || !total}
-              onClick={() => create(localPlan(c, pauses, mode, pace), "로컬")}
+              onClick={() =>
+                create(localPlan(c, pauses, mode, pace, clipSeconds), "로컬")
+              }
             >
               {b ? "로컬 초안 다시 만들기" : "로컬 초안 만들기"}
             </button>
+            {overLimitVideos > 0 && (
+              <button
+                className="wide"
+                disabled={loading || !total}
+                onClick={() => {
+                  const next = splitLongVideos(scenes, total, clipSeconds, c);
+                  modify(next, 0, true);
+                  notify(
+                    `${clipSeconds}초를 넘는 동영상 장면 ${overLimitVideos}개를 자동 분할했습니다.`,
+                    { tone: "info" },
+                  );
+                }}
+              >
+                {clipSeconds}초 초과 동영상 자동 분할 ({overLimitVideos}개)
+              </button>
+            )}
 
             <small>
               새 초안은 기존 장면표를 교체합니다. 이미지와 영상은 07에서

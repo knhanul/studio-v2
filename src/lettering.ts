@@ -15,6 +15,16 @@ export type Lettering = {
   exit: keyof typeof motions;
   duration: number;
 };
+export type CaptionPosition = "top" | "center" | "bottom";
+export type CaptionStyle = Lettering & {
+  id: string;
+  name: string;
+  position: CaptionPosition;
+  /** Multiplier relative to base mix.size (0.6 ~ 2.0) */
+  scale: number;
+  color: string;
+  box: boolean;
+};
 export const standard: Lettering = {
   face: "sans",
   bold: true,
@@ -25,6 +35,72 @@ export const standard: Lettering = {
   exit: "none",
   duration: 320,
 };
+export const defaultCaptionStyles = (): CaptionStyle[] => [
+  {
+    id: "title",
+    name: "제목 (도입)",
+    position: "center",
+    scale: 1.45,
+    color: "#ffffff",
+    box: false,
+    face: "serif",
+    bold: true,
+    outline: 3,
+    shadow: 4,
+    margin: 10,
+    enter: "fade",
+    exit: "fade",
+    duration: 550,
+  },
+  {
+    id: "author",
+    name: "지은이 (부제)",
+    position: "center",
+    scale: 0.9,
+    color: "#e6ecf7",
+    box: false,
+    face: "serif",
+    bold: false,
+    outline: 2,
+    shadow: 3,
+    margin: 12,
+    enter: "fade",
+    exit: "fade",
+    duration: 500,
+  },
+  {
+    id: "emphasis",
+    name: "강조 구절",
+    position: "center",
+    scale: 1.2,
+    color: "#fff1c4",
+    box: false,
+    face: "serif",
+    bold: true,
+    outline: 3,
+    shadow: 3,
+    margin: 10,
+    enter: "zoom",
+    exit: "fade",
+    duration: 450,
+  },
+  {
+    id: "ending",
+    name: "마무리 (여운)",
+    position: "center",
+    scale: 1.05,
+    color: "#f4f6fb",
+    box: false,
+    face: "serif",
+    bold: false,
+    outline: 2,
+    shadow: 3,
+    margin: 10,
+    enter: "soft",
+    exit: "fade",
+    duration: 750,
+  },
+];
 export function validLettering(v: Lettering) {
   const range = (x: number, n: number, m: number) =>
     Number.isInteger(x) && x >= n && x <= m;
@@ -41,6 +117,71 @@ export function validLettering(v: Lettering) {
       (x) => typeof x === "string" && Object.hasOwn(motions, x),
     )
   );
+}
+export function validCaptionStyle(s: CaptionStyle) {
+  return (
+    validLettering(s) &&
+    typeof s.id === "string" &&
+    s.id.length >= 1 &&
+    s.id.length <= 40 &&
+    typeof s.name === "string" &&
+    s.name.trim().length >= 1 &&
+    s.name.length <= 40 &&
+    ["top", "center", "bottom"].includes(s.position) &&
+    Number.isFinite(s.scale) &&
+    s.scale >= 0.5 &&
+    s.scale <= 2.5 &&
+    typeof s.color === "string" &&
+    /^#[0-9a-f]{6}$/i.test(s.color) &&
+    typeof s.box === "boolean"
+  );
+}
+export function resolveCaptionStyles(styles?: CaptionStyle[]): CaptionStyle[] {
+  return styles && styles.length ? styles : defaultCaptionStyles();
+}
+export function resolveCueLook(
+  base: {
+    position: "top" | "center" | "bottom" | "off";
+    size: number;
+    color: string;
+    box: boolean;
+    lettering?: Lettering;
+    captionStyles?: CaptionStyle[];
+  },
+  styleId?: string,
+) {
+  if (styleId && styleId !== "body") {
+    const found = resolveCaptionStyles(base.captionStyles).find(
+      (s) => s.id === styleId,
+    );
+    if (found) {
+      return {
+        position: found.position,
+        size: Math.max(2, Math.min(14, base.size * found.scale)),
+        color: found.color,
+        box: found.box,
+        lettering: {
+          face: found.face,
+          bold: found.bold,
+          outline: found.outline,
+          shadow: found.shadow,
+          margin: found.margin,
+          enter: found.enter,
+          exit: found.exit,
+          duration: found.duration,
+        } as Lettering,
+        styleId: found.id,
+      };
+    }
+  }
+  return {
+    position: base.position,
+    size: base.size,
+    color: base.color,
+    box: base.box,
+    lettering: base.lettering,
+    styleId: "body",
+  };
 }
 export function timing(v: Lettering, ms: number) {
   const d = Math.min(v.duration, Math.floor(ms * 0.4));

@@ -10,6 +10,7 @@ import {
 import { Ribbon } from "./Ribbon";
 
 import { ExportPanel } from "./ExportPanel";
+import { resolveCaptionStyles } from "./lettering.ts";
 import { Timeline } from "./TimelinePanel.tsx";
 import { Media } from "./MediaPanel.tsx";
 import { Storyboard } from "./Storyboard";
@@ -79,6 +80,13 @@ import { session, persist, hasContent, type Session } from "./catalog.ts";
 declare global {
   interface Window {
     nuniDialog?: { confirm: (message: string) => boolean };
+    nuniFolder?: {
+      save: (
+        project: Project,
+        folderName?: string,
+      ) => Promise<{ folderPath: string; fileCount: number } | null>;
+      open: () => Promise<{ folderPath: string; project: unknown } | null>;
+    };
   }
 }
 if (typeof window !== "undefined" && window.nuniDialog?.confirm) {
@@ -378,6 +386,45 @@ function Studio({
       new Blob([JSON.stringify(p)], { type: "application/json" }),
     );
     backedUp();
+  }
+  async function saveFolder() {
+    if (!window.nuniFolder || frozen) return;
+    lock(true);
+    try {
+      const res = await window.nuniFolder.save(p, title);
+      if (!res) return;
+      backedUp();
+      show(
+        `작품 폴더를 저장했습니다 (${res.fileCount}개 미디어 파일): ${res.folderPath}`,
+        { tone: "info" },
+      );
+    } catch (e) {
+      show(
+        e instanceof Error
+          ? e.message
+          : "작품 폴더를 저장하지 못했습니다.",
+      );
+    } finally {
+      lock(false);
+    }
+  }
+  async function openFolder() {
+    if (!window.nuniFolder || frozen || draft) return;
+    if (menu.current) menu.current.open = false;
+    lock(true);
+    try {
+      const res = await window.nuniFolder.open();
+      if (!res) return;
+      replace(validate(res.project as Project));
+    } catch (e) {
+      show(
+        e instanceof Error
+          ? e.message
+          : "작품 폴더를 불러오지 못했습니다.",
+      );
+    } finally {
+      lock(false);
+    }
   }
   const nudge =
     !!p.takes.length &&
@@ -689,6 +736,11 @@ function Studio({
         >
           {versionNote || "버전 저장"}
         </button>
+        {window.nuniFolder && (
+          <button disabled={frozen} onClick={() => void saveFolder()}>
+            작품 폴더 저장
+          </button>
+        )}
         <button className="dark" disabled={frozen} onClick={backup}>
           작품 백업 ↓
         </button>
@@ -712,6 +764,14 @@ function Studio({
               >
                 ＋ 새 작품
               </button>
+              {window.nuniFolder && (
+                <button
+                  disabled={frozen || draft}
+                  onClick={() => void openFolder()}
+                >
+                  작품 폴더 열기
+                </button>
+              )}
               <label className={frozen ? "off" : ""}>
                 백업 파일 열기
                 <input
@@ -849,6 +909,9 @@ function Studio({
                   key={p.active}
                   p={p}
                   save={(mix) => edit({ mix })}
+                  onCueStyle={(idx, style) =>
+                    patch(idx, { style: style || undefined })
+                  }
                   go={go}
                   selectTake={activate}
                 />
@@ -962,6 +1025,7 @@ function Studio({
                         <div className="cue head">
                           <span>순서</span>
                           <span>자막 내용</span>
+                          <span>스타일</span>
                           <span>시작 (초)</span>
                           <span>끝 (초)</span>
                           <span />
@@ -1005,6 +1069,25 @@ function Studio({
                                   patch(i, { text: e.target.value })
                                 }
                               />
+                              <select
+                                aria-label={`${i + 1}행 표시 스타일`}
+                                value={c.style ?? ""}
+                                onFocus={() => choose(i)}
+                                onChange={(e) =>
+                                  patch(i, {
+                                    style: e.target.value || undefined,
+                                  })
+                                }
+                              >
+                                <option value="">본문</option>
+                                {resolveCaptionStyles(
+                                  take?.mix?.captionStyles,
+                                ).map((st) => (
+                                  <option key={st.id} value={st.id}>
+                                    {st.name}
+                                  </option>
+                                ))}
+                              </select>
                               {(["start", "end"] as const).map((k) => (
                                 <input
                                   key={k}

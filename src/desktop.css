@@ -320,11 +320,13 @@ nav b {
 }
 #root .cue {
   padding: 3px 0;
-  grid-template-columns: 36px minmax(0, 1fr) 14% 14% 30px 30px;
+  grid-template-columns: 36px minmax(0, 1fr) 108px 12% 12% 30px 30px;
 }
 #root .cue button,
-#root .cue input {
+#root .cue input,
+#root .cue select {
   padding: 5px 3px;
+  min-width: 0;
 }
 #root .sync .result input.resultText {
   width: 100%;

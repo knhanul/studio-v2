@@ -201,6 +201,9 @@ export function composeClipPrompt(
     `Ambient motion: ${clip.backgroundMotion}.`,
     `Camera: ${clip.camera}, ${clip.cameraMove}.`,
     `Ending frame: ${clip.endState}.`,
+    !clip.nextLink
+      ? "Closing beat: leave a calm, lingering visual afterglow for the final 1–2 seconds as the motion gently settles instead of cutting abruptly."
+      : "",
     contLine,
     "STRICT: No spoken dialogue, no voiceover, no subtitles, no on-screen text, no logos, no watermarks, no background music.",
   ].filter(Boolean);

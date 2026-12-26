@@ -29,6 +29,7 @@ type Props = {
   p: Project;
   lock: (v: boolean) => void;
   save: (m: Mix) => void;
+  onCueStyle?: (cueIndex: number, styleId: string) => void;
   go: (n: number) => void;
   selectTake: (n: number) => void;
 };
@@ -62,6 +63,7 @@ function Player({
   p,
   t,
   save: commit,
+  onCueStyle,
   lock,
   go,
   selectTake,
@@ -666,6 +668,7 @@ function Player({
               t={t}
               pause={() => voice.current?.pause()}
               apply={save}
+              onCueStyle={onCueStyle}
             />
             <WeatherPanel
               rows={rows}
@@ -951,6 +954,7 @@ function Player({
                           ...(mix.sound ?? freshSound()),
                           duck: preset.duck,
                           normalize: preset.normalize,
+                          cleanVoice: preset.cleanVoice,
                         },
                       })
                     }
@@ -959,6 +963,21 @@ function Player({
                   </button>
                 ))}
               </div>
+              <label className="omit">
+                <input
+                  type="checkbox"
+                  checked={!!mix.sound?.cleanVoice}
+                  onChange={(e) =>
+                    change({
+                      sound: {
+                        ...(mix.sound ?? freshSound()),
+                        cleanVoice: e.target.checked,
+                      },
+                    })
+                  }
+                />
+                입술소리·잔잡음 자동 정리
+              </label>
               {(["volume", "fadeIn", "fadeOut"] as const).map((k, j) => (
                 <label key={k}>
                   {["음량", "페이드 인", "페이드 아웃"][j]} {mix[k]}

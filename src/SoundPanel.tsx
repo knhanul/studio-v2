@@ -327,6 +327,16 @@ export function SoundPanel({
                       />
                       낭송 음량 자동 보정
                     </label>
+                    <label className="soundCheck">
+                      <input
+                        type="checkbox"
+                        checked={!!s.cleanVoice}
+                        onChange={(e) =>
+                          change({ cleanVoice: e.target.checked })
+                        }
+                      />
+                      입술소리·잔잡음 자동 정리
+                    </label>
                     <small>
                       음악과 환경음을 말할 때 {s.duck}% 낮춥니다. 짧은 쉼은
                       유지하며 큰 소리는 부드럽게 제한합니다.

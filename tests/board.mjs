@@ -10,6 +10,7 @@ import {
   exportPlan,
   validateBoard,
   sceneCues,
+  splitLongVideos,
 } from "../src/board.ts";
 import { basic } from "../src/guide.ts";
 import { fresh, validate } from "../src/model.ts";
@@ -117,4 +118,23 @@ test("long pace groups a 2-minute work into 3-5 calm unified scenes instead of p
   const prompt = planPrompt(longCtx, [], "시네마틱", "16:9", "k1", "image", "long");
   assert.match(prompt, /절대로 자막 행마다 장면을 나누지 마세요/);
   assert.match(prompt, /25~45초/);
+});
+test("splitLongVideos splits video scenes exceeding maxVideoSec while keeping image scenes intact", () => {
+  const mixed = [
+    { startMs: 0, kind: "image", title: "도입", visual: "호수", motion: "", mood: "고요" },
+    { startMs: 35000, kind: "video", title: "전개", visual: "언덕", motion: "걷기", mood: "여운" },
+    { startMs: 58000, kind: "video", title: "마무리", visual: "별빛", motion: "올려다봄", mood: "잔잔" },
+  ];
+  // S01 image (35s) stays intact; S02 video (23s > 15s) splits into 2 (~11.5s each); S03 video (12s <= 15s) stays intact
+  const split = splitLongVideos(mixed, 70000, 15);
+  assert.equal(split.length, 4);
+  assert.equal(split[0].kind, "image");
+  assert.equal(split[0].startMs, 0);
+  assert.equal(split[1].kind, "video");
+  assert.equal(split[1].startMs, 35000);
+  assert.equal(split[2].kind, "video");
+  assert.ok(split[2].startMs > 35000 && split[2].startMs < 58000);
+  assert.equal(split[3].startMs, 58000);
+  const promptWithCap = planPrompt(c, pauses, "시네마틱", "16:9", "k2", "image", "long", 15);
+  assert.match(promptWithCap, /최대 15초 이하/);
 });

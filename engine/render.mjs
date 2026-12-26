@@ -1,6 +1,10 @@
 import { freshSound, mixAudio, rate } from "../src/sound.ts";
 import { readFile } from "node:fs/promises";
-import { timing } from "../src/lettering.ts";
+import {
+  timing,
+  resolveCaptionStyles,
+  resolveCueLook,
+} from "../src/lettering.ts";
 import { paintWeather, weatherSize } from "../src/weather.ts";
 import { transitionAt } from "../src/transitions.ts";
 import { formatCaptionText } from "../src/model.ts";
@@ -93,10 +97,8 @@ function stamp(seconds) {
   );
 }
 export function captions({ mix: m, t, width: w, height: h, fps }, clip) {
-  const color = m.color.slice(1).match(/../g).reverse().join("");
-  const style = m.lettering;
-  const font =
-    style?.face === "serif"
+  const fontFor = (face) =>
+    face === "serif"
       ? process.platform === "win32"
         ? "Batang"
         : process.platform === "darwin"
@@ -107,9 +109,28 @@ export function captions({ mix: m, t, width: w, height: h, fps }, clip) {
         : process.platform === "darwin"
           ? "Apple SD Gothic Neo"
           : "Noto Sans CJK KR";
-  const size = Math.round(((Math.min(w, h) * m.size) / 100) * 1.15);
-  const align = { top: 8, bottom: 2, center: 5 }[m.position];
-  const margin = Math.round(w * 0.05);
+  const bgr = (hex) => hex.slice(1).match(/../g).reverse().join("");
+  const marginX = Math.round(w * 0.05);
+  const styleLine = (name, look) => {
+    const lt = look.lettering;
+    const sz = Math.round(((Math.min(w, h) * look.size) / 100) * 1.15);
+    const al = { top: 8, bottom: 2, center: 5 }[look.position] ?? 2;
+    const outline =
+      lt && !look.box
+        ? (sz * lt.outline) / 100
+        : Math.max(1, Math.round(sz * (look.box ? 0.14 : 0.035)));
+    const shadow = lt ? (sz * lt.shadow) / 100 : 0;
+    const marginV = Math.round(h * ((lt?.margin ?? 7) / 100));
+    return `Style: ${name},${fontFor(lt?.face)},${sz},&H00${bgr(look.color)},&H00FFFFFF,&H55000000,&H55000000,${lt?.bold === false ? 0 : -1},0,0,0,100,100,0,0,${look.box ? 3 : 1},${outline},${shadow},${al},${marginX},${marginX},${marginV},1`;
+  };
+  const customStyles = resolveCaptionStyles(m.captionStyles);
+  const styleNameMap = new Map();
+  const styleLines = [styleLine("Main", resolveCueLook(m, "body"))];
+  customStyles.forEach((st, idx) => {
+    const assName = "S" + idx;
+    styleNameMap.set(st.id, assName);
+    styleLines.push(styleLine(assName, resolveCueLook(m, st.id)));
+  });
   const head = `[Script Info]
 ScriptType: v4.00+
 PlayResX: ${w}
@@ -118,7 +139,7 @@ WrapStyle: 0
 ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Main,${font},${size},&H00${color},&H00FFFFFF,&H55000000,&H55000000,${style?.bold === false ? 0 : -1},0,0,0,100,100,0,0,${m.box ? 3 : 1},${style && !m.box ? (size * style.outline) / 100 : Math.max(1, Math.round(size * (m.box ? 0.14 : 0.035)))},${style ? (size * style.shadow) / 100 : 0},${align},${margin},${margin},${Math.round(h * ((style?.margin ?? 7) / 100))},1
+${styleLines.join("\n")}
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 `;
@@ -128,6 +149,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     t.cues
       .filter((c) => c.end > offset && c.start < offset + clip.count / fps)
       .map((c) => {
+        const look = resolveCueLook(m, c.style);
+        const st = look.lettering;
+        const assStyle =
+          look.styleId !== "body" && styleNameMap.has(look.styleId)
+            ? styleNameMap.get(look.styleId)
+            : "Main";
+        const sz = Math.round(((Math.min(w, h) * look.size) / 100) * 1.15);
         const text = formatCaptionText(c.text)
           .replace(/[\x00-\x09\x0b-\x1f]/g, "")
           .replaceAll("\\", "＼")
@@ -135,27 +163,29 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
           .replaceAll("}", "｝")
           .replaceAll("\n", "\\N");
         let tags = "";
-        if (style) {
+        if (st) {
           const len =
             Math.round(c.end * 100) * 10 - Math.round(c.start * 100) * 10;
-          const { intro, outro } = timing(style, len);
-          const blur = (size * 0.12).toFixed(2);
+          const { intro, outro } = timing(st, len);
+          const blur = (sz * 0.12).toFixed(2);
           if (intro || outro) tags += `\\fad(${intro},${outro})`;
-          if (intro && style.enter === "zoom")
+          if (intro && st.enter === "zoom")
             tags += `\\fscx88\\fscy88\\t(0,${intro},\\fscx100\\fscy100)`;
-          if (intro && style.enter === "soft")
+          if (intro && st.enter === "soft")
             tags += `\\blur${blur}\\t(0,${intro},\\blur0)`;
-          if (outro && style.exit === "zoom")
+          if (outro && st.exit === "zoom")
             tags += `\\t(${len - outro},${len},\\fscx88\\fscy88)`;
-          if (outro && style.exit === "soft")
+          if (outro && st.exit === "soft")
             tags += `\\t(${len - outro},${len},\\blur${blur})`;
         }
         return (
           "Dialogue: 0," +
-          stamp(c.start - (style ? 0 : offset)) +
+          stamp(c.start - (m.lettering ? 0 : offset)) +
           "," +
-          stamp(c.end - (style ? 0 : offset)) +
-          ",Main,,0,0,0,," +
+          stamp(c.end - (m.lettering ? 0 : offset)) +
+          "," +
+          assStyle +
+          ",,0,0,0,," +
           (tags ? "{" + tags + "}" : "") +
           text +
           "\n"

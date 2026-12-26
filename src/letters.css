@@ -118,3 +118,38 @@
     padding-inline: 6px;
   }
 }
+#root .cueStyleAssign {
+  margin-top: 8px;
+  border: 1px solid #d4dfeb;
+  border-radius: 7px;
+  padding: 6px 8px;
+  background: #f8fafd;
+  font-size: 12px;
+}
+#root .cueStyleAssign summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #1c3f7a;
+}
+#root .cueStyleList {
+  margin-top: 6px;
+  max-height: 170px;
+  overflow: auto;
+  display: grid;
+  gap: 4px;
+}
+#root .cueStyleRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 118px;
+  align-items: center;
+  gap: 6px;
+}
+#root .cueStyleRow span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#root .cueStyleRow select {
+  padding: 3px 4px;
+  font-size: 12px;
+}

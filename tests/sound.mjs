@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  cleanVoiceTrack,
   envelope,
   freshSound,
   rate,
@@ -134,4 +135,44 @@ test("quiet voice with brief peak still boosts and loud mastered BGM is tamed", 
     Math.abs(voiceOnly.out[rate]) > Math.abs(musicOnly.out[rate]) * 3,
     "narration should stay clearly louder than mastered BGM",
   );
+});
+test("cleanVoiceTrack suppresses lip-smack clicks and idle noise while preserving speech", () => {
+  // 2 seconds stereo (rate * 2 * 2 floats): 0..1s quiet pause with a 4ms lip smack at 0.5s, 1..2s spoken 300Hz tone
+  const v = new Float32Array(rate * 4);
+  for (let i = 0; i < rate * 2; i++) {
+    const t = i / rate;
+    // Slight idle hiss
+    let sample = ((i % 7) - 3) * 0.0005;
+    // Short high-frequency mouth click at 0.5s (4 ms burst)
+    if (i >= rate * 0.5 && i < rate * 0.5 + 160) {
+      sample += Math.sin(2 * Math.PI * 5500 * t) * 0.12;
+    }
+    // Clear spoken vocal segment at 1.0s..2.0s
+    if (i >= rate && i < rate * 2) {
+      sample += Math.sin(2 * Math.PI * 300 * t) * 0.25;
+    }
+    v[i * 2] = sample;
+    v[i * 2 + 1] = sample;
+  }
+  const cleaned = cleanVoiceTrack(v);
+  let clickPeakRaw = 0,
+    clickPeakClean = 0;
+  for (let i = Math.floor(rate * 0.5); i < Math.floor(rate * 0.5) + 160; i++) {
+    clickPeakRaw = Math.max(clickPeakRaw, Math.abs(v[i * 2]));
+    clickPeakClean = Math.max(clickPeakClean, Math.abs(cleaned[i * 2]));
+  }
+  let speechPeakClean = 0;
+  for (let i = Math.floor(rate * 1.3); i < Math.floor(rate * 1.7); i++) {
+    speechPeakClean = Math.max(speechPeakClean, Math.abs(cleaned[i * 2]));
+  }
+  assert(
+    clickPeakClean < clickPeakRaw * 0.25,
+    `expected mouth click < 25% of raw (${clickPeakClean} vs ${clickPeakRaw})`,
+  );
+  assert(
+    speechPeakClean > 0.2,
+    `expected spoken tone preserved > 0.2, got ${speechPeakClean}`,
+  );
+  assert(validSound(freshSound()));
+  assert(validSound({ ...freshSound(), cleanVoice: false }));
 });

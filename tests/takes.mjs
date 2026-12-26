@@ -111,3 +111,39 @@ test("suppressClicks attenuates spacebar click window while keeping surrounding 
   // After tap window (1.5s) recovers cleanly
   assert.ok(cleaned[0][1500] > 0.79);
 });
+test("per-cue caption styles resolve, validate, and emit distinct ASS styles", async () => {
+  const { defaultCaptionStyles, resolveCueLook, validCaptionStyle } =
+    await import("../src/lettering.ts");
+  const { defaults, validateMix } = await import("../src/timeline.ts");
+  const { captions } = await import("../engine/render.mjs");
+  const styles = defaultCaptionStyles();
+  assert.ok(styles.length >= 4);
+  assert.ok(styles.every(validCaptionStyle));
+  const custom = { ...styles[0], id: "custom-1", name: "인트로 커스텀", scale: 1.6 };
+  const mix = { ...defaults(), captionStyles: [...styles, custom] };
+  assert.ok(validateMix(mix));
+  const titleLook = resolveCueLook(mix, "title");
+  assert.equal(titleLook.position, "center");
+  assert.ok(titleLook.size > mix.size);
+  const customLook = resolveCueLook(mix, "custom-1");
+  assert.ok(customLook.size > titleLook.size);
+  const ass = captions(
+    {
+      mix,
+      t: {
+        cues: [
+          { text: "진달래꽃", start: 0, end: 3, style: "title" },
+          { text: "나 보기가 역겨워", start: 3, end: 6 },
+        ],
+      },
+      width: 1920,
+      height: 1080,
+      fps: 30,
+    },
+    { first: 0, count: 180 },
+  );
+  assert.match(ass, /Style: Main,/);
+  assert.match(ass, /Style: S0,/);
+  assert.match(ass, /,S0,,0,0,0,,.*진달래꽃/);
+  assert.match(ass, /,Main,,0,0,0,,나 보기가 역겨워/);
+});
