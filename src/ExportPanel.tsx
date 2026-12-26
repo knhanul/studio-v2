@@ -186,9 +186,13 @@ export function ExportPanel({
           </fieldset>
           {info && (
             <>
-              <progress max="100" value={percent} />
-              <div role="status">
-                {percent}%　{message || "출력 준비 완료"}
+              {(busy || percent > 0) && (
+                <progress max="100" value={percent} />
+              )}
+              <div role="status" className="exportStatusLine">
+                {busy || percent > 0
+                  ? percent + "% · " + (message || "출력 중")
+                  : message || "출력 준비 완료"}
               </div>
               <div className="localActions">
                 {busy ? (
@@ -245,6 +249,65 @@ export function ExportPanel({
                   </span>
                 ))}
               </div>
+              <div className="exportSceneGrid">
+                {info.clips.map((c) => {
+                  const asset = c.asset;
+                  const sceneSec = c.count / 30;
+                  const shortBy =
+                    asset.kind === "video" && asset.seconds
+                      ? sceneSec - asset.seconds
+                      : 0;
+                  return (
+                    <div key={c.id} className="exportSceneCard">
+                      <div className="exportThumb">
+                        {asset.kind === "image" ? (
+                          <img src={asset.data} alt={c.title} />
+                        ) : asset.kind === "video" ? (
+                          <video
+                            muted
+                            playsInline
+                            preload="metadata"
+                            src={asset.data}
+                            onLoadedMetadata={(e) => {
+                              const el = e.currentTarget;
+                              el.currentTime = Math.min(0.1, el.duration / 2);
+                            }}
+                          />
+                        ) : (
+                          <span>{c.id}</span>
+                        )}
+                      </div>
+                      <div className="exportSceneMeta">
+                        <b>
+                          {c.id} · {c.title}
+                        </b>
+                        <small>
+                          {asset.kind === "video" ? "동영상" : "이미지"} ·{" "}
+                          {sceneSec.toFixed(1)}초
+                          {asset.kind === "video" && asset.seconds
+                            ? " (원본 " + asset.seconds.toFixed(1) + "초)"
+                            : ""}
+                        </small>
+                        {shortBy > 0.3 && (
+                          <small className="exportShortWarn">
+                            원본이 {shortBy.toFixed(1)}초 짧음 · 부족 구간은 마지막 화면 유지
+                          </small>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {info.clips.some(
+                (c) =>
+                  c.asset.kind === "video" &&
+                  c.asset.seconds > 0 &&
+                  c.count / 30 - c.asset.seconds > 0.3,
+              ) && (
+                <p className="alert">
+                  동영상 원본 길이가 장면 길이보다 짧은 구간이 있습니다. 출력 시 부족한 시간은 마지막 프레임으로 채워지므로 필요하면 타임라인에서 장면 경계를 조정하세요.
+                </p>
+              )}
               <p>
                 {options.captions
                   ? "자막 " + t.cues.filter((c) => c.text.trim()).length + "개"

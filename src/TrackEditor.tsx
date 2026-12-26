@@ -249,11 +249,14 @@ export function TrackEditor({
           )}
           <div className="tlCues">
             {!t.omitCaptions &&
-              t.cues.map((c, j) =>
-                c.start !== null && c.end !== null ? (
+              t.cues.map((c, j) => {
+                if (c.start === null || c.end === null) return null;
+                const isCur = time >= c.start * 1000 && time < c.end * 1000;
+                return (
                   <button
                     key={j}
-                    title={c.text}
+                    className={isCur ? "activeCue" : ""}
+                    title={(j + 1) + "행 (" + clock(c.start) + "–" + clock(c.end) + "): " + c.text}
                     style={{
                       left: pct(c.start * 1000),
                       width: pct((c.end - c.start) * 1000),
@@ -262,8 +265,8 @@ export function TrackEditor({
                   >
                     {c.text}
                   </button>
-                ) : null,
-              )}
+                );
+              })}
           </div>
           <button
             className="tlAudio"

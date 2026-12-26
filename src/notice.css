@@ -1,11 +1,16 @@
 .notices {
   position: fixed;
-  right: 16px;
+  left: 50%;
+  transform: translateX(-50%);
   bottom: 62px;
   z-index: 50;
   display: grid;
   gap: 8px;
-  width: min(420px, calc(100vw - 32px));
+  width: min(460px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.notices .notice {
+  pointer-events: auto;
 }
 .notice {
   display: flex;

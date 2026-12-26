@@ -535,10 +535,11 @@ function Player({
           <div className="localActions tlControls">
             <button
               aria-label="이전 장면"
+              title="이전 장면"
               disabled={!i}
               onClick={() => seek(rows[i - 1].start)}
             >
-              ◀
+              |◀
             </button>
             <button
               className="primary"
@@ -549,10 +550,11 @@ function Player({
             </button>
             <button
               aria-label="다음 장면"
+              title="다음 장면"
               disabled={i === rows.length - 1}
               onClick={() => seek(rows[i + 1].start)}
             >
-              ▶
+              ▶|
             </button>
             <output>
               {clock(time / 1000)} / {clock(t.seconds)}

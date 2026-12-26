@@ -266,11 +266,11 @@
 }
 @media (max-width: 1100px) {
   #root main:not(.compact) {
-    grid-template-columns: 140px minmax(0, 1fr);
+    grid-template-columns: 148px minmax(0, 1fr);
   }
   #root .rail nav button {
-    gap: 5px;
-    padding: 3px;
+    gap: 6px;
+    padding: 4px 6px;
   }
   #root .rail nav button small {
     display: none;
@@ -279,11 +279,32 @@
     display: none;
   }
   #root .desk {
-    --tools: 272px;
+    --tools: 256px;
   }
   #root .storyCols,
   #root .mediaGrid {
-    grid-template-columns: 142px minmax(0, 1fr) var(--tools);
+    grid-template-columns: 180px minmax(0, 1fr) var(--tools);
+  }
+  #root .jobList .jobThumb {
+    width: 34px;
+    height: 24px;
+    font-size: 11px;
+  }
+  #root .jobList button {
+    padding: 5px 6px;
+    gap: 6px;
+  }
+}
+@media (max-width: 900px) {
+  #root .desk {
+    --tools: 236px;
+  }
+  #root .storyCols,
+  #root .mediaGrid {
+    grid-template-columns: 158px minmax(0, 1fr) var(--tools);
+  }
+  #root .jobList .jobThumb {
+    display: none;
   }
 }
 @media (max-width: 760px) {
@@ -486,4 +507,169 @@
 #root .lastFrameBar button {
   flex: none;
   white-space: nowrap;
+}
+
+/* 2차 UX: 미디어 상단 진행·일괄 버튼, AI 한 줄 정리, 빈 화면 드롭존, 장면별 보기, 더 보기 초기화 */
+#root .mediaTopBar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  padding: 7px 12px;
+}
+#root .mediaTopProgress {
+  flex: 1 1 280px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+#root .mediaTopProgress .mediaNotice {
+  margin: 0;
+  font-size: 13px;
+  color: #344e6d;
+}
+#root .mediaTopActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+#root .mediaTopActions button {
+  width: auto;
+  white-space: nowrap;
+  padding: 6px 11px;
+}
+#root .jobListHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+#root .jobListHead h2 {
+  margin: 0;
+  font-size: 14px;
+}
+#root .jobViewSwitch {
+  display: inline-flex;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  overflow: hidden;
+}
+#root .jobViewSwitch button {
+  border: 0;
+  border-radius: 0;
+  padding: 3px 7px;
+  font-size: 12px;
+  background: #f6f9fe;
+  color: var(--muted);
+  white-space: nowrap;
+}
+#root .timelineActions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+#root .timelineActions > select {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+#root .timelineActions > button {
+  width: 100%;
+  text-align: center;
+  padding: 7px 6px;
+  font-size: 12px;
+  min-height: 36px;
+}
+#root .jobViewSwitch button.active {
+  background: var(--blue);
+  color: #fff;
+  font-weight: 600;
+}
+#root .jobList .jobMeta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+}
+#root .jobList .jobTitle {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#root .mediaAiRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+#root .mediaAiRow > select {
+  flex: 0 0 auto;
+  width: 96px;
+  margin: 0;
+  padding: 5px 7px;
+}
+#root .mediaAiRow > .aiContext.compact {
+  flex: 1 1 140px;
+  margin: 0;
+}
+#root .production .screen.dragging {
+  outline: 2px dashed var(--blue);
+  outline-offset: -4px;
+  background: #eaf2ff;
+}
+#root .screenEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  text-align: center;
+  height: 100%;
+}
+#root .screenEmpty p {
+  margin: 0;
+  color: #46607d;
+}
+#root .primaryDropBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--blue);
+  color: #fff;
+  border-color: var(--blue);
+  padding: 7px 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#root .aiMismatchNote {
+  color: #9a5408;
+}
+#root .dangerMore {
+  margin-top: 10px;
+  border-top: 1px solid var(--edge);
+  padding-top: 8px;
+}
+#root .dangerMore summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+#root .dangerMore .dangerBtn {
+  color: #9c2431;
+  border-color: #e6b8bd;
+  background: #fff6f7;
+  padding: 5px 10px;
+  font-size: 12px;
 }
