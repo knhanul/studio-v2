@@ -301,3 +301,61 @@
 #root .laneGrid .tlTracks .tlShots button.chosen small {
   color: white;
 }
+
+/* 3차 UX: 타임라인 재생 한 줄 통합, 자막 트랙 가독성, 3열 도구 탭 */
+#root .tlControls {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin: 4px 0;
+}
+#root .tlControls button {
+  width: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 6px 11px;
+}
+#root .tlControls button.primary {
+  width: auto;
+  padding: 6px 16px;
+}
+#root .tlControls output {
+  margin-left: 4px;
+  margin-right: auto;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#root .tlTracks .tlCues button {
+  height: 28px;
+  font-size: 12px;
+  padding: 2px 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#root .tlTracks .tlCues button.activeCue {
+  background: #dceaff;
+  border-color: var(--blue);
+  color: #103b82;
+  font-weight: 700;
+  z-index: 2;
+}
+#root .timelineActions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+#root .timelineActions > select {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+#root .timelineActions > button {
+  width: 100%;
+  text-align: center;
+  padding: 7px 6px;
+  font-size: 12px;
+  min-height: 36px;
+}

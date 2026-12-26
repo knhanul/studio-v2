@@ -4,8 +4,9 @@ import { AIContext } from "./AssistPanel";
 import { direction } from "./art.ts";
 import { accent, withAccent } from "./media.ts";
 import { Ribbon } from "./Ribbon";
-import { useEffect, useRef, useState } from "react";
-import { context, signature, ms } from "./board";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { context, sceneCues, signature, ms } from "./board";
+import { josa } from "./korean";
 import {
   accept,
   freshMedia,
@@ -109,13 +110,66 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
     stopping = useRef(false);
   const dialog = useRef<HTMLDialogElement>(null),
     promptBox = useRef<HTMLTextAreaElement>(null),
-    openMusic = useRef<(() => void) | null>(null);
+    openMusic = useRef<(() => void) | null>(null),
+    reciteAudio = useRef<HTMLAudioElement>(null),
+    reciteStopAt = useRef(0);
+  const [reciting, setReciting] = useState(false);
+  const [groupByScene, setGroupByScene] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const j = visuals.find((x) => x.key === target) ?? visuals[0];
   const a = selected(m, j.key),
     reference = j.ref ? selected(m, j.ref) : undefined;
   const phase = status(j, m, jobs),
     done = visuals.filter((x) => status(x, m, jobs) === "ready").length;
   const provider = imageAI;
+  const ctx = useMemo(() => context(p, t), [p, t]);
+  const jCues = useMemo(
+    () => sceneCues(ctx, j.start, j.end),
+    [ctx, j.start, j.end],
+  );
+  const nextPending = useMemo(
+    () =>
+      visuals.find((q) => {
+        const st = status(q, m, jobs);
+        return q.key !== j.key && (st === "empty" || st === "review");
+      }) ??
+      visuals.find((q) => {
+        const st = status(q, m, jobs);
+        return st === "empty" || st === "review";
+      }),
+    [visuals, m, jobs, j.key],
+  );
+  const displayVisuals = useMemo(() => {
+    if (!groupByScene) return visuals;
+    return visuals.slice().sort((x, y) => {
+      if (x.start !== y.start) return x.start - y.start;
+      return x.kind === y.kind ? 0 : x.kind === "image" ? -1 : 1;
+    });
+  }, [visuals, groupByScene]);
+  useEffect(() => {
+    reciteAudio.current?.pause();
+    setReciting(false);
+  }, [j.key, p.active]);
+  useEffect(() => {
+    const id = setInterval(() => {
+      const el = reciteAudio.current;
+      if (el && !el.paused && el.currentTime >= reciteStopAt.current) {
+        el.pause();
+      }
+    }, 40);
+    return () => clearInterval(id);
+  }, []);
+  function toggleRecite() {
+    const el = reciteAudio.current;
+    if (!el) return;
+    if (!el.paused) {
+      el.pause();
+      return;
+    }
+    reciteStopAt.current = j.end / 1000;
+    el.currentTime = j.start / 1000;
+    el.play().catch(() => {});
+  }
   function reset() {
     say("");
     setStop(false);
@@ -272,21 +326,81 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
     pick(jobs[0]?.key ?? "");
     say("미디어 제작 상태를 초기화했습니다. 처음부터 다시 생성할 수 있습니다.");
   }
+  const providerLabel = provider === "grok" ? "Grok" : "Gemini";
+  const sameProvider =
+    !a ||
+    a.from === "파일" ||
+    a.from.toLowerCase().includes(provider);
   return (
     <div className="production">
-      <div className="jobMeter">
-        <span style={{ width: (done / visuals.length) * 100 + "%" }} />
-      </div>
-      <div className="mediaNotice" role="status">
-        {msg ||
-          "이미지부터 제작하세요. 동영상은 해당 장면의 기준 이미지를 사용합니다."}
+      <audio
+        ref={reciteAudio}
+        src={t.data}
+        onPlay={() => setReciting(true)}
+        onPause={() => setReciting(false)}
+        onEnded={() => setReciting(false)}
+      />
+      <div className="mediaTopBar">
+        <div className="mediaTopProgress">
+          <div className="jobMeter">
+            <span style={{ width: (done / Math.max(1, visuals.length)) * 100 + "%" }} />
+          </div>
+          <div className="mediaNotice" role="status">
+            <strong>
+              {done} / {visuals.length} 완료
+            </strong>
+            {" · "}
+            {msg ||
+              "이미지부터 제작하세요. 동영상은 해당 장면의 기준 이미지를 사용합니다."}
+          </div>
+        </div>
+        <div className="mediaTopActions">
+          {nextPending && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => selectJob(nextPending.key)}
+            >
+              다음 미완료 장면 →
+            </button>
+          )}
+          {window.nuniAI && (
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || !visuals.some((q) => status(q, m, jobs) === "empty")}
+              onClick={() => generate(true)}
+            >
+              남은 미디어 일괄 제작
+            </button>
+          )}
+        </div>
       </div>
       <div className="mediaGrid">
         <fieldset disabled={busy} className="jobList">
-          <h2>제작 순서</h2>
-          {visuals.map((q, i) => {
+          <div className="jobListHead">
+            <h2>{groupByScene ? "장면별 목록" : "제작 순서"}</h2>
+            <div className="jobViewSwitch" role="group" aria-label="목록 보기 방식">
+              <button
+                type="button"
+                className={!groupByScene ? "active" : ""}
+                onClick={() => setGroupByScene(false)}
+              >
+                제작 순
+              </button>
+              <button
+                type="button"
+                className={groupByScene ? "active" : ""}
+                onClick={() => setGroupByScene(true)}
+              >
+                장면별
+              </button>
+            </div>
+          </div>
+          {displayVisuals.map((q, i) => {
             const file = selected(m, q.key),
               s = status(q, m, jobs);
+            const firstCue = sceneCues(ctx, q.start, q.end)[0]?.text;
             return (
               <button
                 key={q.key}
@@ -306,11 +420,14 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
                     String(i + 1).padStart(2, "0")
                   )}
                 </span>
-                <span>
-                  {q.label}
+                <span className="jobMeta">
+                  <span className="jobTitle">{q.label}</span>
                   <small className={s}>
                     {states[s]} · {((q.end - q.start) / 1000).toFixed(1)}초
                   </small>
+                  {firstCue && (
+                    <span className="jobCuePreview">{firstCue}</span>
+                  )}
                 </span>
               </button>
             );
@@ -325,10 +442,49 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
           <div className="row">
             <h2>{j.label}</h2>
             <small>
-              {b.ratio}　{clock(j.start / 1000)} – {clock(j.end / 1000)}
+              {b.ratio} · {clock(j.start / 1000)} – {clock(j.end / 1000)} (
+              {((j.end - j.start) / 1000).toFixed(1)}초)
             </small>
           </div>
-          <div className="screen">
+          <div className="recitationCard">
+            <div className="recitationHead">
+              <strong>
+                낭송 자막 · {clock(j.start / 1000)} – {clock(j.end / 1000)}
+              </strong>
+              <button
+                type="button"
+                className="reciteListenBtn"
+                onClick={toggleRecite}
+              >
+                {reciting ? "Ⅱ 일시정지" : "▶ 이 장면 낭송 듣기"}
+              </button>
+            </div>
+            {jCues.length > 0 ? (
+              <div className="recitationLines">
+                {jCues.map((q) => (
+                  <span key={q.id}>{q.text}</span>
+                ))}
+              </div>
+            ) : (
+              <small>이 구간에 연결된 자막이 없습니다.</small>
+            )}
+          </div>
+          <div
+            className={"screen" + (dragging ? " dragging" : "")}
+            onDragOver={(e) => {
+              if (phase === "blocked" || busy) return;
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              if (phase === "blocked" || busy) return;
+              const f = e.dataTransfer.files?.[0];
+              if (f) void add(f);
+            }}
+          >
             {a ? (
               <Viewer key={a.id} a={a} />
             ) : reference ? (
@@ -337,18 +493,53 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
                 <span>기준 이미지</span>
               </>
             ) : (
-              <p>
-                {phase === "blocked"
-                  ? "기준 이미지를 먼저 등록하세요."
-                  : "결과를 생성하거나 파일을 가져오세요."}
-              </p>
+              <div className="screenEmpty">
+                <p>
+                  {phase === "blocked"
+                    ? "기준 이미지를 먼저 등록하세요."
+                    : "아직 등록된 " +
+                      labels[j.kind] +
+                      "가 없습니다. 파일을 끌어다 놓거나 직접 가져오세요."}
+                </p>
+                {phase !== "blocked" && (
+                  <label className="actionBtn primaryDropBtn">
+                    파일 가져오기
+                    <input
+                      hidden
+                      type="file"
+                      accept={accept(j.kind)}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = "";
+                        if (f) void add(f);
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
             )}
           </div>
           {a && (
             <>
-              <div className="row">
+              <div className="row mediaFileMeta">
                 <small>
-                  {a.name} · {stamp(a)}
+                  {a.name} · {stamp(a)} ·{" "}
+                  <b>
+                    이 파일:{" "}
+                    {a.from === "파일"
+                      ? "직접 가져온 파일"
+                      : a.from.toLowerCase() === "grok"
+                        ? "Grok으로 생성"
+                        : a.from.toLowerCase() === "gemini"
+                          ? "Gemini로 생성"
+                          : josa(a.from, "으로/로") + " 생성"}
+                  </b>
+                  {!sameProvider && (
+                    <span className="aiMismatchNote">
+                      {" "}
+                      (현재 선택 AI: {providerLabel} · 재생성 시 적용)
+                    </span>
+                  )}
                 </small>
                 <button onClick={() => download(a.name, a.data)}>
                   파일 저장 ↓
@@ -427,7 +618,22 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
               </button>
             )}
           </div>
-          <AIContext provider={provider} locked={busy} />
+          <div className="mediaAiRow">
+            <select
+              aria-label="이미지 및 동영상 AI"
+              value={imageAI}
+              disabled={busy}
+              onChange={(e) => {
+                const v = e.target.value as "gemini" | "grok";
+                setImageAI(v);
+                saveMediaAI(v);
+              }}
+            >
+              <option value="gemini">Gemini</option>
+              <option value="grok">Grok</option>
+            </select>
+            <AIContext provider={provider} locked={busy} compact />
+          </div>
           <fieldset disabled={busy}>
             <h2>{j.label}</h2>
             <div className="localActions">
@@ -463,23 +669,6 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
                 </button>
               )}
             </div>
-            <h2>이미지 · 동영상 AI</h2>
-            <select
-              aria-label="이미지 및 동영상 AI"
-              value={imageAI}
-              onChange={(e) => {
-                const v = e.target.value as "gemini" | "grok";
-                setImageAI(v);
-                saveMediaAI(v);
-              }}
-            >
-              <option value="gemini">Gemini</option>
-              <option value="grok">Grok</option>
-            </select>
-            <p>
-              이미지와 동영상은 선택한 AI에서 이어 만듭니다. 동영상에는 해당
-              장면의 기준 이미지를 첨부합니다.
-            </p>
           </fieldset>
           <ChatPin busy={busy} />
           <MusicPicker
@@ -510,7 +699,6 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
             <button onClick={() => dialog.current?.showModal()}>
               보관함 {m.assets.length}
             </button>
-            <button onClick={resetMedia}>처음부터 다시</button>
             <button
               onClick={() =>
                 download(
@@ -584,6 +772,13 @@ function StudioMedia({ p, save, lock, download, board, selectTake }: Props) {
               작품 백업에는 보관함의 원본 파일이 포함됩니다. 긴 영상은 저장
               공간을 많이 사용합니다.
             </p>
+            <details className="dangerMore">
+              <summary>더 보기 (초기화)</summary>
+              <p>배경음악을 제외한 선택 미디어와 편집 요청문을 초기화합니다. 원본 파일은 보관함에 남습니다.</p>
+              <button type="button" className="dangerBtn" onClick={resetMedia}>
+                처음부터 다시
+              </button>
+            </details>
           </fieldset>
         </div>
       </div>

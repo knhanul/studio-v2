@@ -268,7 +268,7 @@ export function Storyboard({
       confirmed: false,
     });
   }
-  function check() {
+  function check(keepExisting = false) {
     const i = scenes.findIndex((s) => !s.title.trim() || !s.visual.trim());
     if (i >= 0) {
       focus(i);
@@ -277,14 +277,25 @@ export function Storyboard({
       );
       return;
     }
+    const needReview = missed || c.captions.some((q) => q.review);
     if (
-      (stale || missed || c.captions.some((q) => q.review)) &&
+      ((stale && !keepExisting) || needReview) &&
       !confirm(
         "변경된 자료 또는 미검토 자막이 있습니다. 현재 전환 위치와 연출을 검토한 대로 확정할까요?",
       )
     )
       return;
     store({ ...b!, signature: sig, confirmed: true });
+    if (!art) {
+      notify(
+        "화풍을 선택하지 않아 기본 화풍(자동)으로 확정했습니다. 필요하면 스타일 갤러리에서 언제든 바꿀 수 있습니다.",
+        { tone: "info" },
+      );
+    } else if (keepExisting) {
+      notify("기존 장면과 미디어를 유지한 채 다시 확정했습니다.", {
+        tone: "info",
+      });
+    }
   }
   function parse(s: string) {
     try {
@@ -477,6 +488,38 @@ export function Storyboard({
           </div>
         </details>
       </details>
+      {scenes.length > 0 && total > 0 && (
+        <div className="sceneRibbon" aria-label="장면 시간 분포">
+          {scenes.map((s, i) => {
+            const sEnd = scenes[i + 1]?.startMs ?? total;
+            const dur = Math.max(1, sEnd - s.startMs);
+            return (
+              <button
+                key={i}
+                type="button"
+                className={i === index ? "active" : ""}
+                style={{ flex: dur }}
+                title={sid(i) + " " + (s.title || "") + " (" + stamp(s.startMs) + " – " + stamp(sEnd) + ")"}
+                onClick={() => focus(i)}
+              >
+                <span>{sid(i)}</span>
+                <small>{(dur / 1000).toFixed(0)}s</small>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {stale && scene && (
+        <div className="staleBanner" role="status">
+          <p>
+            <strong>낭송·자막 또는 원문이 바뀌어 장면 확인이 필요합니다.</strong>{" "}
+            장면 시간과 자막을 확인한 뒤 다시 확정하세요. 기존 장면과 제작한 미디어는 유지됩니다.
+          </p>
+          <button className="primary" onClick={() => check(true)}>
+            기존 장면과 미디어를 유지하고 다시 확정
+          </button>
+        </div>
+      )}
       <div className="storyCols">
         <div className="storyOptions">
           <div className="modeHead">
@@ -518,15 +561,8 @@ export function Storyboard({
               </label>
             ))}
           </div>
-          <div style={{ marginTop: 8, fontSize: 12, display: "grid", gap: 6 }}>
-            <label
-              style={{
-                display: "flex",
-                gap: 6,
-                alignItems: "center",
-                justifyContent: "space-between",
-              }}
-            >
+          <div className="boardSettings">
+            <label className="boardSettingRow">
               <span>장면 호흡</span>
               <select
                 aria-label="장면 호흡"
@@ -542,12 +578,7 @@ export function Storyboard({
               </select>
             </label>
             <label
-              style={{
-                display: "flex",
-                gap: 6,
-                alignItems: "center",
-                justifyContent: "space-between",
-              }}
+              className="boardSettingRow"
               title="동영상 1회 생성 한계(Grok 10~15초 · Gemini 8초)에 맞춰 긴 동영상 장면을 자동 분할합니다."
             >
               <span>
@@ -625,7 +656,7 @@ export function Storyboard({
             <b>
               {scenes.length}장면 ·{" "}
               {stale
-                ? "원문 변경 · 검토 필요"
+                ? "낭송·자막 변경 · 확인 필요"
                 : confirmed
                   ? "확정됨"
                   : b?.source === "로컬"
@@ -634,9 +665,16 @@ export function Storyboard({
                       ? "검토 중"
                       : "구성 전"}
             </b>
+            {!art && !confirmed && scene && (
+              <small className="defaultArtHint">
+                화풍 미선택 · 기본 화풍(자동)으로 진행합니다.
+              </small>
+            )}
             {!confirmed && scene && (
-              <button className="primary" onClick={check}>
-                전체 장면 확정
+              <button className="primary" onClick={() => check(stale)}>
+                {stale
+                  ? "기존 장면 유지하고 다시 확정"
+                  : "전체 장면 확정"}
               </button>
             )}
             {confirmed && <p>하단 ‘미디어 제작’으로 이동하세요.</p>}
@@ -661,7 +699,7 @@ export function Storyboard({
             </div>
           </div>
           <div className="boardConnection">
-            <AIContext />
+            <AIContext compact />
           </div>
         </div>
         <div className="shotList">
@@ -671,26 +709,28 @@ export function Storyboard({
               자동으로 나눈 초안입니다. 장면을 눌러 화면을 구상하세요.
             </small>
           )}
-          {scenes.map((s, i) => (
-            <button
-              key={i}
-              className={i === index ? "active" : ""}
-              onClick={() => focus(i)}
-            >
-              <strong>
-                {sid(i)}　{s.kind === "image" ? "이미지" : "동영상"}
-              </strong>
-              <b>{s.title || "장면명 입력"}</b>
-              <small>
-                {stamp(s.startMs)} ·{" "}
-                {(
-                  ((scenes[i + 1]?.startMs ?? total) - s.startMs) /
-                  1000
-                ).toFixed(2)}
-                초
-              </small>
-            </button>
-          ))}
+          {scenes.map((s, i) => {
+            const sEnd = scenes[i + 1]?.startMs ?? total;
+            const firstCue = sceneCues(c, s.startMs, sEnd)[0]?.text;
+            return (
+              <button
+                key={i}
+                className={i === index ? "active" : ""}
+                onClick={() => focus(i)}
+              >
+                <strong>
+                  {sid(i)} · {s.kind === "image" ? "이미지" : "동영상"}
+                </strong>
+                <b>{s.title || "장면명 입력"}</b>
+                <small>
+                  {stamp(s.startMs)} · {((sEnd - s.startMs) / 1000).toFixed(1)}초
+                </small>
+                {firstCue && (
+                  <span className="shotCuePreview">{firstCue}</span>
+                )}
+              </button>
+            );
+          })}
           {!scene && (
             <p>
               {loading
@@ -743,20 +783,39 @@ export function Storyboard({
             </>
           ) : (
             <>
+              <div className="recitationCard">
+                <div className="recitationHead">
+                  <strong>
+                    {sid(index)} 낭송 구간 · {stamp(scene.startMs)} – {stamp(end)}{" "}
+                    ({((end - scene.startMs) / 1000).toFixed(1)}초)
+                  </strong>
+                  <button
+                    type="button"
+                    className="reciteListenBtn"
+                    onClick={() =>
+                      playing
+                        ? player.current?.pause()
+                        : listen(scene.startMs, end)
+                    }
+                  >
+                    {playing ? "Ⅱ 일시정지" : "▶ 이 장면 낭송 듣기"}
+                  </button>
+                </div>
+                {attached.length > 0 ? (
+                  <div className="recitationLines">
+                    {attached.map((q) => (
+                      <span key={q.id}>{q.text}</span>
+                    ))}
+                  </div>
+                ) : (
+                  <small>이 구간에 연결된 자막이 없습니다.</small>
+                )}
+              </div>
               <div className="row">
                 <h2>
                   {sid(index)} · 장면 연출{" "}
                   <small>{((end - scene.startMs) / 1000).toFixed(1)}초</small>
                 </h2>
-                <button
-                  onClick={() =>
-                    playing
-                      ? player.current?.pause()
-                      : listen(scene.startMs, end)
-                  }
-                >
-                  {playing ? "Ⅱ 일시정지" : "▶ 장면 듣기"}
-                </button>
               </div>
               <div className="fieldLabel">장면명과 미디어 유형</div>
               <div className="row">

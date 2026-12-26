@@ -92,15 +92,37 @@ function Signal({ id, status }: { id: Provider; status: Status }) {
 export function AIContext({
   provider,
   locked = false,
+  compact = false,
 }: {
   provider?: Provider;
   locked?: boolean;
+  compact?: boolean;
 }) {
   const base = useProvider(),
     id = provider ?? base,
     status = useConnection(id);
   const open = () =>
     window.dispatchEvent(new CustomEvent("nuni-open-ai", { detail: id }));
+  if (compact) {
+    return (
+      <div className="aiContext compact" title={status.phase !== "ok" ? advice(id, status) : undefined}>
+        <Signal id={id} status={status} />
+        {window.nuniAI && !locked && (
+          <div className="actionItems">
+            {status.phase !== "ok" && (
+              <button
+                disabled={status.phase === "checking"}
+                onClick={() => monitor.check(id, true)}
+              >
+                재확인
+              </button>
+            )}
+            <button onClick={open}>연결</button>
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="aiContext">
       <Signal id={id} status={status} />

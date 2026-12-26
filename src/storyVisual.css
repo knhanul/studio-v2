@@ -261,9 +261,17 @@
     margin: 5px 0 2px;
   }
 }
-@media (max-width: 1000px) {
+@media (max-width: 1100px) {
   #root .visualBoard .storyCols {
-    grid-template-columns: 128px minmax(0, 1fr) 251px;
+    grid-template-columns: 180px minmax(0, 1fr) 256px;
+  }
+  #root .visualBoard .storyCols > div {
+    padding: 10px;
+  }
+}
+@media (max-width: 900px) {
+  #root .visualBoard .storyCols {
+    grid-template-columns: 158px minmax(0, 1fr) 236px;
   }
   #root .visualBoard .storyCols > div {
     padding: 8px;
@@ -272,7 +280,7 @@
     gap: 4px;
   }
   #root .visualSamples button span {
-    font-size: 11px;
+    font-size: 12px;
   }
 }
 #root .visualBoard .shotEdit label.fieldLabel {
@@ -334,4 +342,185 @@
   #root .visualBoard .draftTools button {
     padding: 5px;
   }
+}
+
+/* 2차 UX: 낭송 기준 표시, 얇은 장면 경계 바, 변경 배너, 하단 고정 확정 */
+#root .sceneRibbon {
+  display: flex;
+  gap: 3px;
+  flex: none;
+  padding: 4px 6px;
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+}
+#root .sceneRibbon button {
+  min-width: 36px;
+  padding: 3px 6px;
+  font-size: 12px;
+  border-radius: 5px;
+  background: #edf3fb;
+  border: 1px solid #d4e0ef;
+  color: #274569;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+#root .sceneRibbon button.active {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+  font-weight: 700;
+}
+#root .sceneRibbon button small {
+  font-size: 11px;
+  color: inherit;
+  opacity: 0.85;
+}
+#root .staleBanner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: #fff6e6;
+  border: 1px solid #ecc07e;
+  border-radius: 7px;
+  color: #703b00;
+}
+#root .staleBanner p {
+  margin: 0;
+  flex: 1 1 320px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #703b00;
+}
+#root .staleBanner button {
+  flex: 0 0 auto;
+  width: auto;
+  white-space: nowrap;
+  padding: 7px 14px;
+}
+#root .recitationCard {
+  background: #f2f7ff;
+  border: 1px solid #cfe0f6;
+  border-radius: 7px;
+  padding: 9px 12px;
+  margin: 8px 0 10px;
+}
+#root .recitationHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+}
+#root .recitationHead strong {
+  font-size: 12px;
+  color: #1a4b96;
+}
+#root .reciteListenBtn {
+  padding: 4px 10px;
+  font-size: 12px;
+  background: #fff;
+  border-color: #b7cef0;
+  color: #184b96;
+  white-space: nowrap;
+}
+#root .recitationLines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #18304d;
+  max-height: 84px;
+  overflow: auto;
+}
+#root .shotList .shotCuePreview,
+#root .jobList .jobCuePreview {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 400;
+}
+#root .boardSettings {
+  margin-top: 8px;
+  font-size: 12px;
+  display: grid;
+  gap: 6px;
+}
+#root .boardSettingRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  border: 0;
+  padding: 2px 0;
+  background: none;
+  cursor: default;
+}
+#root .boardSettingRow select {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 1180px) {
+  #root .boardSettingRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+  }
+  #root .boardSettingRow select {
+    width: 100%;
+  }
+}
+#root .visualBoard .storyOptions {
+  display: flex;
+  flex-direction: column;
+}
+#root .visualBoard .boardCommit {
+  position: sticky;
+  bottom: -14px;
+  background: white;
+  z-index: 4;
+  margin-top: auto;
+  padding: 10px 0 8px;
+  box-shadow: 0 -6px 14px #0f274a12;
+}
+#root .defaultArtHint {
+  display: block;
+  font-size: 12px;
+  color: #7c4a08;
+  background: #fff7e8;
+  border: 1px solid #f0d09d;
+  border-radius: 5px;
+  padding: 5px 8px;
+  margin-bottom: 7px;
+  line-height: 1.4;
+}
+#root .aiContext.compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 9px;
+  margin: 6px 0;
+}
+#root .aiContext.compact .actionItems {
+  margin-top: 0;
+  flex: none;
+}
+#root .aiContext.compact .actionItems button {
+  padding: 3px 7px;
+  font-size: 12px;
 }

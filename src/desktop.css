@@ -22,6 +22,8 @@ body {
     "Malgun Gothic",
     sans-serif;
   letter-spacing: -0.025em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 #root {
   display: grid;
@@ -203,8 +205,8 @@ body {
 }
 nav small {
   display: block;
-  color: #647996;
-  font-size: 11px;
+  color: var(--muted);
+  font-size: 12px;
   line-height: 16px;
   font-weight: 400;
 }
@@ -879,26 +881,47 @@ nav b {
 }
 /* Rail: stage headings and optional steps */
 #root nav .railGroup {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  color: #7a8ca5;
-  padding: 6px 8px 0;
-  line-height: 14px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  padding: 8px 8px 2px;
+  line-height: 16px;
   flex: none;
 }
 #root nav .railGroup:first-child {
-  padding-top: 0;
+  padding-top: 2px;
 }
-.compact nav .railGroup {
+#root main.compact nav {
+  overflow: visible;
+}
+#root main.compact nav .railGroup {
   font-size: 0;
   line-height: 0;
-  border-top: 1px solid #dbe3ee;
-  margin: 3px 6px 0;
+  border-top: 1px solid #d5dfe9;
+  margin: 5px 8px 3px;
   padding: 0;
 }
-.compact nav .railGroup:first-child {
+#root main.compact nav .railGroup:first-child {
   display: none;
+}
+#root main.compact nav button[data-tip]:hover::after,
+#root main.compact nav button[data-tip]:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 60;
+  background: #172c46;
+  color: #fff;
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px #0f274a33;
+  pointer-events: none;
 }
 #root nav .optionalStep:not(.on) em:not(.finished) {
   background: transparent;
@@ -995,8 +1018,23 @@ nav b {
   padding: 8px 10px;
 }
 #root nav button.locked {
-  opacity: 0.45;
+  opacity: 1;
+  color: var(--muted);
+  background: #f3f6fa;
   cursor: help;
+}
+#root nav button.locked em {
+  background: #e7edf5;
+  color: var(--muted);
+}
+#root nav .lockMark {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  flex: none;
+}
+#root main.compact nav .lockMark {
+  display: none;
 }
 /* Shortcut list, opened upward from the bottom bar */
 #root .keysMenu {
@@ -1049,4 +1087,170 @@ nav b {
   #root .keysMenu {
     display: none;
   }
+}
+
+/* 3차 UX: 헤더 저장 메뉴, 자막 행별 듣기·인라인 오류·파형 구간, 녹음 상단 글자크기·테이크 상태, 출력 장면 카드 */
+#root header .saveMenu > div {
+  min-width: 240px;
+}
+#root header .saveMenu summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#root .backupDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f5b342;
+  display: inline-block;
+}
+#root .saveNudgeNote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: #fff6e6;
+  border: 1px solid #f0c48c;
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+#root .saveNudgeNote small {
+  color: #7c4400;
+  font-size: 12px;
+}
+#root .saveNudgeNote button {
+  padding: 2px 6px;
+  font-size: 12px;
+  flex: none;
+}
+#root .readerHead {
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#root .readerHead .fontControls {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 0;
+}
+#root .takeRow .takeMain {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+}
+#root .takeRow .takeStat {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+}
+#root .syncImpactNote {
+  margin: 6px 0;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: #eef5ff;
+  border: 1px solid #c9ddf8;
+  color: #1c4687;
+  font-size: 12px;
+  line-height: 1.45;
+}
+#root .cue {
+  grid-template-columns: 34px 30px minmax(0, 1fr) 98px 11.5% 11.5% 28px 28px;
+}
+#root .cue .cuePlayBtn {
+  padding: 4px 0;
+  font-size: 12px;
+  color: var(--blue);
+  background: #f2f7ff;
+  border-color: #cfe0f6;
+}
+#root .cue .cueInlineError {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: #9e3d00;
+  background: #fff3e0;
+  border-radius: 4px;
+  padding: 3px 8px;
+  margin-top: 2px;
+}
+#root footer .wave {
+  position: relative;
+}
+#root footer .waveCues {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+#root footer .waveCueSeg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(33, 90, 186, 0.12);
+  border-left: 1px solid rgba(33, 90, 186, 0.45);
+  border-right: 1px solid rgba(33, 90, 186, 0.25);
+}
+#root footer .waveCueSeg.active {
+  background: rgba(33, 90, 186, 0.28);
+  border-left: 2px solid var(--blue);
+  border-right: 2px solid var(--blue);
+}
+#root footer .waveCueSeg.error {
+  background: rgba(220, 90, 30, 0.25);
+  border-left: 2px solid #c94a10;
+}
+#root .exportStatusLine {
+  margin-top: 8px;
+  font-size: 13px;
+  color: #2c4a70;
+  font-weight: 600;
+}
+#root .exportSceneGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+#root .exportSceneCard {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  overflow: hidden;
+  background: #fafcff;
+}
+#root .exportThumb {
+  aspect-ratio: 16 / 9;
+  background: #dfe7f2;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+#root .exportThumb img,
+#root .exportThumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+#root .exportSceneMeta {
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+#root .exportSceneMeta b {
+  font-size: 12px;
+  color: var(--ink);
+}
+#root .exportSceneMeta small {
+  font-size: 12px;
+  color: var(--muted);
+}
+#root .exportSceneMeta .exportShortWarn {
+  color: #9e4b00;
+  font-weight: 600;
 }
